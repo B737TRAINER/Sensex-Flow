@@ -195,6 +195,14 @@ th:first-child, td:first-child { padding-left:16px; color:var(--text2); }
 td:nth-child(2), th:nth-child(2) { text-align:left; }
 td:nth-child(2) b { font-weight:600; }
 td:nth-child(2) small { display:block; color:var(--text2); font-size:.765rem; }
+/* if a table is wider than its card (e.g. larger text size), fitTables() steps through these until it fits */
+.tables.tight th, .tables.tight td { padding:7px 5px; }
+.tables.tight th:first-child, .tables.tight td:first-child { padding-left:12px; }
+.tables.tight th:last-child, .tables.tight td:last-child { padding-right:12px; }
+.tables.nobar .sbar { display:none; }
+.tables.onecol { grid-template-columns:1fr; }
+.tables.small table { font-size:.765rem; }
+.tables.small td:nth-child(2) small { font-size:.706rem; }
 tbody tr { cursor:pointer; }
 tbody tr:hover td { background:var(--fill); }
 tbody tr.flash td { animation:flash 1.6s ease-out; }
@@ -849,6 +857,14 @@ function tables() {
   $('hBuy').textContent = `▲ Most bought · ${viewLbl()}`; $('hSell').textContent = `▼ Most sold · ${viewLbl()}`;
   $('tBuy').innerHTML = head + '<tbody>' + buy.map(trow).join('') + '</tbody>';
   $('tSell').innerHTML = head + '<tbody>' + sell.map(trow).join('') + '</tbody>';
+  fitTables();
+}
+function fitTables() {
+  const el = $('tables'); if (!el || getComputedStyle(el).display === 'none') return;
+  const over = () => [...el.querySelectorAll('.tcard')].some(c => c.scrollWidth > c.clientWidth + 1);
+  for (const lv of ['', 'tight', 'tight nobar', 'tight nobar onecol', 'tight nobar onecol small']) {
+    el.className = ('tables ' + lv).trim(); if (!over()) break;
+  }
 }
 $('tables').addEventListener('click', e => { const r = e.target.closest('tr[data-s]'); if (r) select(r.dataset.s, r); });
 $('tables').addEventListener('keydown', e => { const r = e.target.closest('tr[data-s]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(r.dataset.s, r); } });
@@ -1541,7 +1557,7 @@ function layout() {
     if (k !== 'phone' && openId === 'sheetSearch' || k !== 'phone' && openId === 'sheetDetail') closeSheet(openId, true);
     LK = k; if (k === 'tablet') sideDetail(); searchResults();
   }
-  draw();
+  fitTables(); draw();
 }
 let rz; addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(layout); });
 REDUCE.addEventListener?.('change', () => draw());
