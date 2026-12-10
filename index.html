@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sensex Flow · Most bought / most sold</title>
-<meta name="description" content="Live map of which Sensex stocks are being bought and sold today, from 1-minute candles.">
+<title>F&amp;O Flow · Most bought / most sold</title>
+<meta name="description" content="Live map of which of the 218 NSE F&amp;O stocks are being bought and sold today, from 1-minute candles.">
 <style>
   :root { --bg:#030405; --panel:#0a0d11; --line:#1a222c; --txt:#d7e0ea; --dim:#66727f; --up:#39ff8f; --dn:#ff4d6a; }
   * { box-sizing:border-box; }
@@ -40,7 +40,7 @@
 </head>
 <body>
 <header>
-  <label class="search">🔍<input id="q" placeholder="Search 30 stocks"><kbd>⌘K</kbd></label>
+  <label class="search">🔍<input id="q" placeholder="Search 218 F&amp;O stocks"><kbd>⌘K</kbd></label>
   <span class="idx">SENSEX <b id="idxP">—</b> <span id="idxC"></span></span>
   <span class="pill" id="mode">loading…</span>
   <span class="pill" id="upd"></span>
@@ -62,7 +62,7 @@
   Buying/selling is estimated from 1-minute candles: each candle's volume is split by where it closed within its high–low range
   (close at high = buying, close at low = selling). It is a proxy for order flow, not actual exchange buy/sell orders.
   Bars inside each box: one row per 15 minutes, green = estimated buying, red = selling.
-  Data: Upstox public 1-minute candles (NSE prices of the Sensex constituents), refreshed every 30 s while the market is open. <span id="err"></span>
+  Data: Upstox public 1-minute candles (NSE), refreshed once a minute while the market is open. Covers all 218 NSE F&amp;O stocks; the chart shows the 30 most bought and 30 most sold. <span id="err"></span>
 </footer>
 
 <script>
@@ -75,23 +75,8 @@ const ist = (t, o={}) => new Date(t*1000).toLocaleTimeString('en-IN', {hour:'2-d
 
 
 // ---------- data: fetched straight from Upstox's public candle API in the browser ----------
-const SENSEX = [
- ["RELIANCE","INE002A01018","Reliance","Oil & Gas"],["HDFCBANK","INE040A01034","HDFC Bank","Bank"],
- ["ICICIBANK","INE090A01021","ICICI Bank","Bank"],["SBIN","INE062A01020","SBI","PSU Bank"],
- ["KOTAKBANK","INE237A01036","Kotak Bank","Bank"],["AXISBANK","INE238A01034","Axis Bank","Bank"],
- ["BAJFINANCE","INE296A01032","Bajaj Finance","NBFC"],["BAJAJFINSV","INE918I01026","Bajaj Finserv","NBFC"],
- ["INFY","INE009A01021","Infosys","IT"],["TCS","INE467B01029","TCS","IT"],["HCLTECH","INE860A01027","HCL Tech","IT"],
- ["TECHM","INE669C01036","Tech Mahindra","IT"],["BHARTIARTL","INE397D01024","Bharti Airtel","Telecom"],
- ["ITC","INE154A01025","ITC","FMCG"],["HINDUNILVR","INE030A01027","HUL","FMCG"],
- ["ASIANPAINT","INE021A01026","Asian Paints","Consumer"],["TITAN","INE280A01028","Titan","Consumer"],
- ["TRENT","INE849A01020","Trent","Consumer"],["ETERNAL","INE758T01015","Eternal","New-Age"],
- ["LT","INE018A01030","L&T","Cap Goods"],["BEL","INE263A01024","Bharat Elec","Defence"],
- ["ULTRACEMCO","INE481G01011","UltraTech","Cement"],["MARUTI","INE585B01010","Maruti","Auto"],
- ["M&M","INE101A01026","M&M","Auto"],["TMPV","INE155A01022","Tata Motors PV","Auto"],
- ["TATASTEEL","INE081A01020","Tata Steel","Metal"],["SUNPHARMA","INE044A01036","Sun Pharma","Pharma"],
- ["NTPC","INE733E01010","NTPC","Power"],["POWERGRID","INE752E01010","Power Grid","Power"],
- ["ADANIPORTS","INE742F01042","Adani Ports","Logistics"],
-];
+// All 218 NSE F&O stocks: [symbol, ISIN, sector]. Regenerate if NSE changes the F&O list.
+const UNIVERSE = [["360ONE","INE466L01038","CAP MKTS"],["ABB","INE117A01022","CAP GOODS"],["ABCAPITAL","INE674K01013","NBFC"],["ACUTAAS","INE00FF01025","PHARMA"],["ADANIENSOL","INE931S01010","POWER"],["ADANIENT","INE423A01024","LOGISTICS"],["ADANIGREEN","INE364U01010","POWER"],["ADANIPORTS","INE742F01042","LOGISTICS"],["ADANIPOWER","INE814H01029","POWER"],["ALKEM","INE540L01014","PHARMA"],["AMBER","INE371P01015","CONSUMER"],["AMBUJACEM","INE079A01024","CEMENT"],["ANANDRATHI","INE463V01026","CAP MKTS"],["ANGELONE","INE732I01021","CAP MKTS"],["APARINDS","INE372A01015","CAP GOODS"],["APLAPOLLO","INE702C01027","METAL"],["APOLLOHOSP","INE437A01024","PHARMA"],["ASHOKLEY","INE208A01029","AUTO"],["ASIANPAINT","INE021A01026","CONSUMER"],["ASTRAL","INE006I01046","CAP GOODS"],["ATHERENERG","INE0LEZ01016","AUTO"],["AUBANK","INE949L01017","BANK"],["AUROPHARMA","INE406A01037","PHARMA"],["AXISBANK","INE238A01034","BANK"],["BAJAJ-AUTO","INE917I01010","AUTO"],["BAJAJFINSV","INE918I01026","NBFC"],["BAJFINANCE","INE296A01032","NBFC"],["BANDHANBNK","INE545U01014","BANK"],["BANKBARODA","INE028A01039","PSU BANK"],["BANKINDIA","INE084A01016","PSU BANK"],["BDL","INE171Z01026","DEFENCE"],["BEL","INE263A01024","DEFENCE"],["BHARATFORG","INE465A01025","AUTO"],["BHARTIARTL","INE397D01024","TELECOM"],["BHEL","INE257A01026","CAP GOODS"],["BIOCON","INE376G01013","PHARMA"],["BLUESTARCO","INE472A01039","CONSUMER"],["BOSCHLTD","INE323A01026","AUTO"],["BPCL","INE029A01011","OIL & GAS"],["BRITANNIA","INE216A01030","FMCG"],["BSE","INE118H01025","CAP MKTS"],["CAMS","INE596I01020","CAP MKTS"],["CANBK","INE476A01022","PSU BANK"],["CDSL","INE736A01011","CAP MKTS"],["CGPOWER","INE067A01029","CAP GOODS"],["CHOLAFIN","INE121A01024","NBFC"],["CIPLA","INE059A01026","PHARMA"],["COALINDIA","INE522F01014","METAL"],["COCHINSHIP","INE704P01025","DEFENCE"],["COFORGE","INE591G01025","IT"],["COLPAL","INE259A01022","FMCG"],["CONCOR","INE111A01025","LOGISTICS"],["COROMANDEL","INE169A01031","CHEM"],["CROMPTON","INE299U01018","CONSUMER"],["CUB","INE491A01021","BANK"],["CUMMINSIND","INE298A01020","CAP GOODS"],["DABUR","INE016A01026","FMCG"],["DATAPATTNS","INE0IX101010","DEFENCE"],["DELHIVERY","INE148O01028","LOGISTICS"],["DIVISLAB","INE361B01024","PHARMA"],["DIXON","INE935N01020","CONSUMER"],["DLF","INE271C01023","REALTY"],["DMART","INE192R01011","CONSUMER"],["DRREDDY","INE089A01031","PHARMA"],["EICHERMOT","INE066A01021","AUTO"],["ENRIN","INE1NPP01017","CAP GOODS"],["ETERNAL","INE758T01015","NEW-AGE"],["FEDERALBNK","INE171A01029","BANK"],["FORCEMOT","INE451A01017","AUTO"],["FORTIS","INE061F01013","PHARMA"],["GAIL","INE129A01019","OIL & GAS"],["GLENMARK","INE935A01035","PHARMA"],["GMRAIRPORT","INE776C01039","LOGISTICS"],["GODFRYPHLP","INE260B01028","FMCG"],["GODREJCP","INE102D01028","FMCG"],["GODREJPROP","INE484J01027","REALTY"],["GRASIM","INE047A01021","CEMENT"],["GVT&D","INE200A01026","CAP GOODS"],["HAL","INE066F01020","DEFENCE"],["HAVELLS","INE176B01034","CONSUMER"],["HCLTECH","INE860A01027","IT"],["HDFCAMC","INE127D01025","CAP MKTS"],["HDFCBANK","INE040A01034","BANK"],["HDFCLIFE","INE795G01014","INSURANCE"],["HEROMOTOCO","INE158A01026","AUTO"],["HINDALCO","INE038A01020","METAL"],["HINDPETRO","INE094A01015","OIL & GAS"],["HINDUNILVR","INE030A01027","FMCG"],["HINDZINC","INE267A01025","METAL"],["HYUNDAI","INE0V6F01027","AUTO"],["ICICIBANK","INE090A01021","BANK"],["ICICIGI","INE765G01017","INSURANCE"],["ICICILIFE","INE726G01019","INSURANCE"],["IDEA","INE669E01016","TELECOM"],["IDFCFIRSTB","INE092T01019","BANK"],["INDHOTEL","INE053A01029","CONSUMER"],["INDIANB","INE562A01011","PSU BANK"],["INDIGO","INE646L01027","LOGISTICS"],["INDUSINDBK","INE095A01012","BANK"],["INDUSTOWER","INE121J01017","TELECOM"],["INFY","INE009A01021","IT"],["INOXWIND","INE066P01011","POWER"],["IOC","INE242A01010","OIL & GAS"],["IRFC","INE053F01010","NBFC"],["ITC","INE154A01025","FMCG"],["JINDALSTEL","INE749A01030","METAL"],["JIOFIN","INE758E01017","NBFC"],["JSWENERGY","INE121E01018","POWER"],["JSWSTEEL","INE019A01038","METAL"],["JUBLFOOD","INE797F01020","CONSUMER"],["KALYANKJIL","INE303R01014","CONSUMER"],["KARURVYSYA","INE036D01028","BANK"],["KAYNES","INE918Z01012","CONSUMER"],["KEI","INE878B01027","CAP GOODS"],["KFINTECH","INE138Y01010","CAP MKTS"],["KOTAKBANK","INE237A01036","BANK"],["KPITTECH","INE04I401011","IT"],["LAURUSLABS","INE947Q01028","PHARMA"],["LICHSGFIN","INE115A01026","NBFC"],["LICI","INE0J1Y01017","INSURANCE"],["LODHA","INE670K01029","REALTY"],["LT","INE018A01030","CAP GOODS"],["LTF","INE498L01015","NBFC"],["LTM","INE214T01019","IT"],["LUPIN","INE326A01037","PHARMA"],["M&M","INE101A01026","AUTO"],["MAHABANK","INE457A01014","PSU BANK"],["MANAPPURAM","INE522D01027","NBFC"],["MANKIND","INE634S01028","PHARMA"],["MARICO","INE196A01026","FMCG"],["MARUTI","INE585B01010","AUTO"],["MAXHEALTH","INE027H01010","PHARMA"],["MAZDOCK","INE249Z01020","DEFENCE"],["MCX","INE745G01043","CAP MKTS"],["MFSL","INE180A01020","INSURANCE"],["MOTHERSON","INE775A01035","AUTO"],["MOTILALOFS","INE338I01027","CAP MKTS"],["MPHASIS","INE356A01018","IT"],["MUTHOOTFIN","INE414G01012","NBFC"],["NAM-INDIA","INE298J01013","CAP MKTS"],["NATIONALUM","INE139A01034","METAL"],["NAUKRI","INE663F01032","NEW-AGE"],["NAVINFLUOR","INE048G01026","CHEM"],["NBCC","INE095N01031","CAP GOODS"],["NESTLEIND","INE239A01024","FMCG"],["NHPC","INE848E01016","POWER"],["NMDC","INE584A01023","METAL"],["NTPC","INE733E01010","POWER"],["NYKAA","INE388Y01029","NEW-AGE"],["OBEROIRLTY","INE093I01010","REALTY"],["OFSS","INE881D01027","IT"],["OIL","INE274J01014","OIL & GAS"],["ONGC","INE213A01029","OIL & GAS"],["PAGEIND","INE761H01022","CONSUMER"],["PATANJALI","INE619A01035","FMCG"],["PAYTM","INE982J01020","NEW-AGE"],["PERSISTENT","INE262H01021","IT"],["PETRONET","INE347G01014","OIL & GAS"],["PFC","INE134E01011","NBFC"],["PGEL","INE457L01029","CONSUMER"],["PHOENIXLTD","INE211B01039","REALTY"],["PIDILITIND","INE318A01026","CONSUMER"],["PIIND","INE603J01030","CHEM"],["PNB","INE160A01022","PSU BANK"],["PNBHOUSING","INE572E01012","NBFC"],["POLICYBZR","INE417T01026","INSURANCE"],["POLYCAB","INE455K01017","CAP GOODS"],["POWERGRID","INE752E01010","POWER"],["POWERINDIA","INE07Y701011","CAP GOODS"],["PREMIERENE","INE0BS701011","POWER"],["PRESTIGE","INE811K01011","REALTY"],["RADICO","INE944F01028","FMCG"],["RBLBANK","INE976G01028","BANK"],["RECLTD","INE020B01018","NBFC"],["RELIANCE","INE002A01018","OIL & GAS"],["RVNL","INE415G01027","CAP GOODS"],["SAGILITY","INE0W2G01015","IT"],["SAIL","INE114A01011","METAL"],["SBICARD","INE018E01016","NBFC"],["SBILIFE","INE123W01016","INSURANCE"],["SBIN","INE062A01020","PSU BANK"],["SHREECEM","INE070A01015","CEMENT"],["SHRIRAMFIN","INE721A01047","NBFC"],["SIEMENS","INE003A01024","CAP GOODS"],["SOLARINDS","INE343H01029","DEFENCE"],["SONACOMS","INE073K01018","AUTO"],["SRF","INE647A01010","CHEM"],["SUNPHARMA","INE044A01036","PHARMA"],["SUPREMEIND","INE195A01028","CAP GOODS"],["SUZLON","INE040H01021","POWER"],["SWIGGY","INE00H001014","NEW-AGE"],["SYRMA","INE0DYJ01015","CONSUMER"],["TATACONSUM","INE192A01025","FMCG"],["TATAELXSI","INE670A01012","IT"],["TATAPOWER","INE245A01021","POWER"],["TATASTEEL","INE081A01020","METAL"],["TCS","INE467B01029","IT"],["TECHM","INE669C01036","IT"],["TIINDIA","INE974X01010","AUTO"],["TITAN","INE280A01028","CONSUMER"],["TMPV","INE155A01022","AUTO"],["TORNTPHARM","INE685A01028","PHARMA"],["TRENT","INE849A01020","CONSUMER"],["TVSMOTOR","INE494B01023","AUTO"],["UJJIVANSFB","INE551W01018","BANK"],["ULTRACEMCO","INE481G01011","CEMENT"],["UNIONBANK","INE692A01016","PSU BANK"],["UNITDSPR","INE854D01024","FMCG"],["UNOMINDA","INE405E01023","AUTO"],["UPL","INE628A01036","CHEM"],["VBL","INE200M01039","FMCG"],["VEDL","INE205A01025","METAL"],["VMM","INE01EA01019","CONSUMER"],["VOLTAS","INE226A01021","CONSUMER"],["WAAREEENER","INE377N01017","POWER"],["WIPRO","INE075A01022","IT"],["YESBANK","INE528G01035","BANK"],["ZYDUSLIFE","INE010B01027","PHARMA"]];
 const API = 'https://api.upstox.com/v3/historical-candle';
 const istDate = (d = new Date()) => d.toLocaleDateString('en-CA', {timeZone:'Asia/Kolkata'});   // YYYY-MM-DD
 const daysAgo = n => istDate(new Date(Date.now() - n*864e5));
@@ -113,7 +98,8 @@ async function chart(key) {
   const prev = daily.find(d => d[0].slice(0,10) < session)?.[4];
   return {session, prev, candles: candles.slice().reverse()};
 }
-function analyse([sym, , name, sector], {prev, candles}) {
+function analyse([sym, , sector], {prev, candles}) {
+  const name = sym;
   let bv = 0, sv = 0, bq = 0, sq = 0, cum = 0; const series = [], flow = [], bars = [];
   const t0 = candles.length ? Date.parse(candles[0][0]) / 1000 : 0;
   candles.forEach(([ts, o, h, l, c, v]) => {
@@ -132,9 +118,15 @@ async function snapshot() {
   const errors = []; let session = null;
   const pool = async (items, n, fn) => { const out = []; let i = 0;
     await Promise.all(Array.from({length: n}, async () => { while (i < items.length) { const j = i++; out[j] = await fn(items[j]); } })); return out; };
-  const stocks = (await pool(SENSEX, 6, async row => {
-    try { const c = await chart('NSE_EQ|' + row[1]); session = c.session; return analyse(row, c); }
-    catch (e) { errors.push(row[0] + ': ' + e.message); return null; }
+  let done = 0; const pill = document.getElementById('mode');
+  const stocks = (await pool(UNIVERSE, 6, async row => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try { const c = await chart('NSE_EQ|' + row[1]); session = c.session; if (!DATA) pill.textContent = `loading ${++done}/${UNIVERSE.length}…`; return analyse(row, c); }
+      catch (e) {
+        if (/429/.test(e.message) && attempt < 2) { await new Promise(r => setTimeout(r, 3000 * (attempt + 1))); continue; }   // rate-limited: wait, retry
+        errors.push(row[0] + ': ' + e.message); return null;
+      }
+    }
   })).filter(Boolean);
   let index = null;
   try { const c = await chart('BSE_INDEX|SENSEX'); const p = c.candles.length ? c.candles[c.candles.length-1][4] : c.prev;
@@ -172,8 +164,8 @@ function row(x, i) {
 function tables() {
   const head = '<tr><th>#</th><th>Stock</th><th>Price</th><th>Chg</th><th>Buy ₹Cr</th><th>Sell ₹Cr</th><th>Net ₹Cr</th><th>Buy share</th></tr>';
   const by = [...DATA.stocks].sort((a,b) => b.netCr - a.netCr);
-  document.getElementById('tBuy').innerHTML = head + by.filter(x => x.netCr > 0).map(row).join('');
-  document.getElementById('tSell').innerHTML = head + by.filter(x => x.netCr <= 0).reverse().map(row).join('');
+  document.getElementById('tBuy').innerHTML = head + by.filter(x => x.netCr > 0).slice(0, 30).map(row).join('');
+  document.getElementById('tSell').innerHTML = head + by.filter(x => x.netCr <= 0).reverse().slice(0, 30).map(row).join('');
   document.querySelectorAll('tr[data-s]').forEach(tr => tr.onclick = () => {
     pinned = pinned === tr.dataset.s ? null : tr.dataset.s; draw(); window.scrollTo({top:0, behavior:'smooth'});
   });
@@ -202,9 +194,14 @@ function draw() {
   const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
   cv.width = W*dpr; cv.height = H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.fillStyle = '#030405'; ctx.fillRect(0,0,W,H); hits = [];
-  const S = DATA.stocks, n = S.length, q = document.getElementById('q').value.trim().toUpperCase();
-  const focus = pinned || hover || (q && S.find(x => x.sym.includes(q) || x.name.toUpperCase().includes(q))?.sym);
+  const ALL = DATA.stocks, q = document.getElementById('q').value.trim().toUpperCase();
   const metric = document.getElementById('tileMetric').value;
+  // only the 30 strongest on each side are drawn: top 30 bought above, top 30 sold below
+  const byM = [...ALL].sort((a,b) => b[metric] - a[metric]);
+  const S = [...byM.filter(s => s[metric] >= 0).slice(0, 30), ...byM.filter(s => s[metric] < 0).slice(-30)], n = S.length;
+  const qHit = q && ALL.find(x => x.sym.includes(q));
+  const focus = pinned || hover || (qHit && S.includes(qHit) ? qHit.sym : null);
+  const qNote = qHit && !S.includes(qHit) ? `${qHit.sym}: net ${sgn(qHit.netCr)} Cr, ${sgn(qHit.chgPct)}% (not in today's top 30 either side)` : '';
   const BUY = metric === 'netCr';
   // bought/sold view: each line is the stock's running net buying (₹ Cr), so it ends exactly where it ranks
   const pts = s => BUY ? s.series.map(([t], i) => [t, s.flow[i]]) : s.series;
@@ -215,7 +212,7 @@ function draw() {
 
   // geometry
   const top = 86, bot = H - 30;
-  const xAx = 16, xL = 230, xR = Math.max(xL + 320, W * 0.54);
+  const xAx = 16, xL = 230, xR = Math.max(xL + 320, W * 0.47);
   const xC = xR + 14, cW = 58, tilesX = xC + cW + 120, tilesW = W - tilesX - 8;
 
   // scales (asymmetric, like the reference: zero sits wherever the market puts it)
@@ -228,16 +225,17 @@ function draw() {
   const xNow = X(tNow), y0 = Y(0);
 
   const sorted = [...S].sort((a,b) => b[metric] - a[metric]);
-  const nUp = S.filter(bull).length, nDn = n - nUp;
+  const nUp = S.filter(bull).length;
+  const nUpAll = ALL.filter(bull).length, nDnAll = ALL.length - nUpAll;
 
   // ---------- top strip: every stock's move, worst → best, with weakest/strongest sector ----------
   const sec = {};
-  S.forEach(s => (sec[s.sector] ??= []).push(BUY ? s.netCr : s.chgPct));
+  ALL.forEach(s => (sec[s.sector] ??= []).push(BUY ? s.netCr : s.chgPct));
   const secs = Object.entries(sec).map(([k,v]) => [k, v.reduce((a,b)=>a+b,0)/(BUY ? 1 : v.length)]).sort((a,b) => b[1]-a[1]);
   const unit = v => BUY ? `${sgn(v)} Cr` : `${sgn(v)}%`;
   const sy = 44, sMax = Math.max(...S.map(s => Math.abs(s[metric])), .01);
   ctx.strokeStyle = '#2a3440'; ctx.setLineDash([2,3]); ctx.beginPath(); ctx.moveTo(xL - 180, sy); ctx.lineTo(xR, sy); ctx.stroke(); ctx.setLineDash([]);
-  const asc = [...sorted].reverse(), sw = (xR - (xL - 180)) / n;
+  const asc = [...byM].reverse(), sw = (xR - (xL - 180)) / ALL.length;
   asc.forEach((s, i) => {
     const x = xL - 180 + i*sw, hgt = Math.sign(s[metric]) * Math.sqrt(Math.abs(s[metric]) / sMax) * 16, col = bull(s) ? UPr : DNr;
     const g = ctx.createLinearGradient(0, sy, 0, sy - hgt); g.addColorStop(0, `rgba(${col},.15)`); g.addColorStop(1, `rgba(${col},.9)`);
@@ -251,9 +249,9 @@ function draw() {
   // bullish / bearish counters above the column
   ctx.textAlign = 'left';
   ctx.font = '9px ui-monospace,monospace'; ctx.fillStyle = '#8a97a5'; ctx.fillText(BUY ? '▲ BEING BOUGHT' : '▲ PRICE UP', xC, 16);
-  glowText(String(nUp), xC, 38, UP, 'bold 22px ui-monospace,monospace');
+  glowText(String(nUpAll), xC, 38, UP, 'bold 22px ui-monospace,monospace');
   ctx.font = '9px ui-monospace,monospace'; ctx.fillStyle = '#8a97a5'; ctx.fillText(BUY ? '▼ BEING SOLD' : '▼ PRICE DOWN', xC, 52);
-  glowText(String(nDn), xC, 74, DN, 'bold 22px ui-monospace,monospace');
+  glowText(String(nDnAll), xC, 74, DN, 'bold 22px ui-monospace,monospace');
 
   // ---------- left axis: green above zero, red below ----------
   ctx.fillStyle = UP; ctx.shadowColor = UP; ctx.shadowBlur = 6; ctx.fillRect(xAx, top, 3, y0 - top);
@@ -270,6 +268,8 @@ function draw() {
   for (let k = 0; k < 40; k++) for (let i = 1; i < lab.length; i++) {          // push overlapping labels apart
     const d = lab[i].y - lab[i-1].y; if (d < 17) { lab[i].y += (17 - d)/2; lab[i-1].y -= (17 - d)/2; }
   }
+  if (lab.length && lab[0].y < top + 12) { const d = top + 12 - lab[0].y; lab.forEach(l => l.y += d); }      // keep clear of the axis title
+  if (lab.length && lab[lab.length-1].y > bot - 4) { const d = lab[lab.length-1].y - bot + 4; lab.forEach(l => l.y -= d); }
   lab.forEach(({name, avg, y}) => {
     const col = avg >= 0 ? UP : DN, ry = Y(avg);
     ctx.strokeStyle = BLUE; ctx.lineWidth = 1.2; ctx.shadowColor = BLUE; ctx.shadowBlur = 6;
@@ -348,7 +348,8 @@ function draw() {
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.shadowColor = '#fff'; ctx.shadowBlur = 8;
   ctx.beginPath(); ctx.moveTo(xC + cW, ySplit); ctx.bezierCurveTo(tilesX - 40, ySplit, tilesX - 80, tileSplit, tilesX - 6, tileSplit); ctx.stroke(); ctx.shadowBlur = 0;
 
-  const rank = {}; [...S].sort((a,b) => b.netCr - a.netCr).forEach((s, i) => rank[s.sym] = i + 1);
+  const rank = {}; const byNet = [...S].sort((a,b) => b.netCr - a.netCr);
+  byNet.filter(s => s.netCr >= 0).forEach((s, i) => rank[s.sym] = i + 1); byNet.filter(s => s.netCr < 0).reverse().forEach((s, i) => rank[s.sym] = i + 1);
   [...tUp, ...tDn].forEach(({s, x, y, w, h}) => {
     const pos = s[metric] >= 0, col = pos ? UPr : DNr, C = pos ? UP : DN, f = s.sym === focus, dim = focus && !f;
     // flow curve from slice to tile
@@ -360,7 +361,7 @@ function draw() {
     ctx.fillStyle = `rgba(${col},.06)`; ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = f ? '#fff' : `rgba(${col},.85)`; ctx.lineWidth = f ? 1.6 : 1; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
     // buy/sell bars per 15 minutes
-    const head = 28, bh = h - head - 4;
+    const head = h > 40 ? 28 : h, bh = h - head - 4;
     if (bh > 6 && s.bars?.length) {
       let rows = s.bars; const per = Math.ceil(rows.length / Math.max(1, Math.floor(bh / 3)));
       if (per > 1) { const agg = []; rows.forEach((r, i) => { const k = Math.floor(i/per); agg[k] ??= [0,0]; agg[k][0] += r[0]; agg[k][1] += r[1]; }); rows = agg; }
@@ -372,10 +373,11 @@ function draw() {
       });
     }
     // labels
-    ctx.textAlign = 'left'; ctx.font = `bold ${w > 120 ? 12 : 10}px ui-monospace,monospace`; ctx.fillStyle = '#f2f6fa';
+    ctx.textAlign = 'left'; ctx.font = `bold ${w > 120 && h > 30 ? 12 : 10}px ui-monospace,monospace`; ctx.fillStyle = '#f2f6fa';
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, w - 22, h); ctx.clip(); ctx.fillText(s.sym, x + 5, y + 13); ctx.restore();
     ctx.font = '10px ui-monospace,monospace'; ctx.fillStyle = s.chgPct >= 0 ? UP : DN;
-    if (h > 22) { ctx.fillStyle = s.netCr >= 0 ? UP : DN; ctx.fillText((BUY ? `net ${sgn(s.netCr)} Cr` : sgn(s.chgPct) + '%'), x + 5, y + 24);
+    if (h <= 22) { ctx.textAlign = 'right'; ctx.fillStyle = s.netCr >= 0 ? UP : DN; ctx.fillText(BUY ? sgn(s.netCr) : sgn(s.chgPct) + '%', x + w - 24, y + 13); ctx.textAlign = 'left'; }
+    else { ctx.fillStyle = s.netCr >= 0 ? UP : DN; ctx.fillText((BUY ? `net ${sgn(s.netCr)} Cr` : sgn(s.chgPct) + '%'), x + 5, y + 24);
       if (w > 150) { ctx.fillStyle = s.chgPct >= 0 ? UP : DN; ctx.textAlign = 'right'; ctx.fillText(BUY ? sgn(s.chgPct) + '%' : `net ${sgn(s.netCr)} Cr`, x + w - 24, y + 24); ctx.textAlign = 'left'; } }
     // rank badge (1 = most bought)
     ctx.fillStyle = `rgba(${col},.85)`; ctx.fillRect(x + w - 19, y + 3, 16, 11);
@@ -413,7 +415,7 @@ document.getElementById('csv').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
   a.download = 'sensex_flow_' + new Date(DATA.updated*1000).toISOString().slice(0,16).replace(/[:T]/g,'-') + '.csv'; a.click();
 };
-load(); setInterval(() => { if (!DATA || DATA.mode === 'live') load(); }, 30000);
+load(); setInterval(() => { if (!DATA || DATA.mode === 'live') load(); }, 60000);   // 218 stocks: refresh once a minute
 </script>
 </body>
 </html>
