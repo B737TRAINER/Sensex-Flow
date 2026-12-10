@@ -591,8 +591,8 @@ async function snapshot(onProgress) {
 
 // ---------- US: candles through the relay, 45 symbols per request ----------
 const relayURL = () => { try { return (localStorage.getItem('fno-us-relay') || US_RELAY).replace(/\/+$/, ''); } catch (e) { return US_RELAY; } };
-async function relay(kind, syms) {
-  const r = await fetch(`${relayURL()}/?k=${kind}&s=${syms.map(encodeURIComponent).join(',')}`);
+async function relay(kind, syms, fresh) {
+  const r = await fetch(`${relayURL()}/?k=${kind}&s=${syms.map(encodeURIComponent).join(',')}`, fresh ? {cache: 'no-store'} : undefined);
   if (!r.ok) throw new Error('relay HTTP ' + r.status);
   return r.json();
 }
@@ -1394,7 +1394,7 @@ function chartMode(m, keep) {
   $('chNote').innerHTML = m === 'live'
     ? `Live 1-minute candles from ${MKT === 'us' ? 'Yahoo Finance' : 'Upstox'}, the same data as the rest of the app, updated every ${LIVE_REFRESH} seconds while the market is open. Times in ${MKT === 'us' ? 'New York time' : 'IST'}. “Open in TradingView” uses your own TradingView account. Not investment advice.`
     : `Chart by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>. Prices may be delayed 15 minutes.${idx ? ` The free chart has no index data, so this shows the index fund ${TV_ETF[CH.sym].split(':')[1]}.` : ''} Not investment advice.`;
-  clearInterval(CH.timer); CH.timer = 0;
+  LOOP++; clearTimeout(CH.timer); CH.timer = 0;
   if (m === 'tv') {
     $('tvBox').innerHTML = '<div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div></div>';
     const sc = document.createElement('script');
@@ -1405,9 +1405,17 @@ function chartMode(m, keep) {
     $('tvBox').firstChild.appendChild(sc);
   } else {
     $('tvBox').innerHTML = '';
-    liveFetch(); CH.timer = setInterval(() => { if (!document.hidden && marketOpen() && !CH.busy) liveFetch(); }, LIVE_REFRESH * 1000);
+    liveLoop();
     requestAnimationFrame(liveDraw);
   }
+}
+// each update starts 5 s after the previous one finished, so it always finds the relay's 5-second copy expired
+let LOOP = 0;
+function liveLoop() {
+  const me = ++LOOP;
+  const next = () => { if (me !== LOOP) return; CH.timer = setTimeout(async () => {
+    if (me !== LOOP) return; if (!document.hidden && marketOpen()) await liveFetch(); next(); }, LIVE_REFRESH * 1000); };
+  liveFetch().finally(next);
 }
 const LIVE_REFRESH = 5;                               // seconds between Live chart updates (one stock, only while the chart is open)
 async function liveFetch() {
@@ -1421,7 +1429,7 @@ async function liveFetch1() {
       if (sym !== CH.sym) return;
       CH.raw = c.candles.map(r => [Math.round(Date.parse(r[0]) / 1000), r[1], r[2], r[3], r[4], r[5] || 0]); CH.prev = c.prev; CH.err = '';
     } else {
-    const j = await relay('m', [sym]), x = j[sym]; if (sym !== CH.sym) return;
+    const j = await relay('m', [sym], true), x = j[sym]; if (sym !== CH.sym) return;
     if (!x || x.e || !x.c) throw new Error(x?.e || 'no data');
     const vs = x.c.map(r => r[5]).filter(v => v > 0).sort((p, q) => p - q), cap = vs.length ? vs[vs.length >> 1] * 10 : Infinity;   // same glitch cap as the main view
     CH.raw = x.c.map(r => [r[0], r[1], r[2], r[3], r[4], Math.min(r[5], cap)]); CH.prev = x.p; CH.err = '';
@@ -1515,7 +1523,7 @@ function closeSheet(id = openId, quiet) {
   setTimeout(() => { if (!s.classList.contains('on')) { s.hidden = true; if (!openId) bd.hidden = true; } }, REDUCE.matches ? 0 : 330);
   if (openId === id) openId = null;
   if (id === 'sheetDetail' && layoutKind() === 'phone' && openId !== 'sheetTV') { pinned = null; draw(); }
-  if (id === 'sheetTV') { clearInterval(CH.timer); CH.timer = 0; setTimeout(() => { if (openId !== 'sheetTV') $('tvBox').innerHTML = ''; }, 400); }
+  if (id === 'sheetTV') { LOOP++; clearTimeout(CH.timer); CH.timer = 0; setTimeout(() => { if (openId !== 'sheetTV') $('tvBox').innerHTML = ''; }, 400); }
   if (!quiet && lastFocus?.focus) lastFocus.focus({preventScroll: true});
 }
 $('backdrop').onclick = () => closeSheet();
