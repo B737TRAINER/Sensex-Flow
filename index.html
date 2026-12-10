@@ -611,7 +611,7 @@ async function snapshotUS(onProgress) {
   // today's 1-minute candles (last session when the market is closed)
   await pool(chunks(syms), 3, async b => {
     let j;
-    try { j = await relay('m', b); }
+    try { j = await relay('m', b, true); }
     catch (e) { if (e instanceof TypeError) netFail += b.length; b.forEach(s => errors.push(s + ': ' + e.message)); onProgress(Math.min(rows.length, done += b.length)); return; }
     b.forEach(s => {
       const x = j[s]; if (!x || x.e || !x.p) { errors.push(s + ': ' + (x?.e || 'missing')); return; }
@@ -647,7 +647,10 @@ const readLast = () => { const k = saveKey(); return idb('readonly', st => st.ge
 
 // ---------- loading, refresh every 30 s while the market is open ----------
 let GEN = 0, loading = false, nextAt = 0, PREV = {}, DELTA = {}, PROG = 0, FAIL = null, FLASH = new Set();
-const REFRESH = 30;                                   // seconds between updates while the market is open
+// seconds between updates while the market is open (counted from the end of the previous update):
+// India 30 s (each update is 219 Upstox calls); US by group size, so Yahoo is not asked too often
+const REFRESH_US = {W: 5, D: 5, N: 10, O: 10, S: 15};
+const refreshSecs = () => MKT === 'us' ? REFRESH_US[GROUP] || 15 : 30;
 function marketOpen() {
   const tz = MK().tz, [h, m] = new Date().toLocaleTimeString('en-GB', {timeZone: tz, hour12:false}).split(':').map(Number);
   const day = new Date().toLocaleDateString('en-US', {timeZone: tz, weekday:'short'});
@@ -661,7 +664,7 @@ function progress(done) {
 }
 async function load() {
   if (loading) return;
-  if (!navigator.onLine) { FAIL = {kind: 'offline'}; showProblems(); updateStatus(); nextAt = Date.now() + REFRESH*1000; return; }
+  if (!navigator.onLine) { FAIL = {kind: 'offline'}; showProblems(); updateStatus(); nextAt = Date.now() + refreshSecs()*1000; return; }
   const gen = GEN, key = saveKey();
   loading = true; FAIL = null; PROG = 0; $('progress').classList.add('on'); $('refresh').classList.add('spin'); $('refresh').setAttribute('aria-busy', 'true');
   if (!DATA) chartState('loading'); updateStatus();
@@ -680,7 +683,7 @@ async function load() {
     FAIL = {kind: !navigator.onLine || (e.offline && MKT === 'in') ? 'offline' : 'error', msg: MKT === 'us' && e.offline ? 'The relay did not answer. If you have just set it up, check its address in Settings.' : String(e.message || e)};
     if (!DATA) chartState('error');
   }
-  loading = false; nextAt = Date.now() + REFRESH*1000;
+  loading = false; nextAt = Date.now() + refreshSecs()*1000;
   $('progress').classList.remove('on'); $('refresh').classList.remove('spin'); $('refresh').removeAttribute('aria-busy');
   showProblems(); updateStatus();
 }
@@ -1338,10 +1341,10 @@ function syncMarketUI() {
   $('q').placeholder = `Search ${UNIVERSE.length} stocks`;
   $('progress').setAttribute('aria-valuemax', UNIVERSE.length);
   const src = MKT === 'us'
-    ? `Data: Yahoo Finance 1-minute candles through a small relay, refreshed every 30 seconds while the US market is open (${MK().hours}). Covers the ${UNIVERSE.length} ${esc(GROUPS[GROUP][0])} stocks; values in $ million;`
+    ? `Data: Yahoo Finance 1-minute candles through a small relay, refreshed every ${refreshSecs()} seconds while the US market is open (${MK().hours}). Covers the ${UNIVERSE.length} ${esc(GROUPS[GROUP][0])} stocks; values in $ million;`
     : `Data: Upstox public candles (NSE), refreshed every 30 seconds while the market is open. Covers all ${UNIVERSE.length} NSE F&amp;O stocks;`;
   $('footSrc').innerHTML = src;
-  $('noteSrc').textContent = MKT === 'us' ? `US data from Yahoo Finance through the relay, refreshed every 30 seconds while the US market is open (${MK().hours}). Values in $ million.`
+  $('noteSrc').textContent = MKT === 'us' ? `US data from Yahoo Finance through the relay, refreshed every ${refreshSecs()} seconds while the US market is open (${MK().hours}). Values in $ million.`
     : 'Data from Upstox public candles, refreshed every 30 seconds while the market is open (9:15–15:30 IST).';
 }
 async function setMarket(m, fromHash, group) {
