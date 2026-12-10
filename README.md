@@ -17,3 +17,10 @@ Open: https://b737trainer.github.io/Sensex-Flow/
 - Android (Chrome): open the link → ⋮ menu → Install app / Add to Home screen.
 
 It opens full screen, updates every minute while the market is open (09:15–15:30 IST), and refreshes as soon as you reopen it.
+
+## Using it
+- **iPhone**: range buttons (Today / 1M / 6M / 1Y), search and Settings sit in the bar at the bottom. Tap any stock (chart or list) for its details; drag the sheet down to close.
+- **iPad**: chart with a side panel for search and the selected stock; full tables below.
+- **Laptop**: full flow view with boxes. Keys: ⌘K or / search, 1–4 switch range, R refresh, Esc clear.
+- **Settings**: split the chart by buying/selling or price up/down, Automatic / Light / Dark (remembered), and Export spreadsheet (uses the iPhone share sheet, so it works in the home-screen app).
+- The last data loaded is kept on the device, so the app opens with numbers straight away (marked "Saved data from …") while fresh data loads. Offline and Upstox errors show a message with Retry.
