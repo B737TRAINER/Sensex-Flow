@@ -1392,7 +1392,7 @@ function chartMode(m, keep) {
   $('liveBox').hidden = m !== 'live'; $('tvBox').hidden = m !== 'tv';
   const idx = CH.sym.startsWith('^');
   $('chNote').innerHTML = m === 'live'
-    ? `Live 1-minute candles from ${MKT === 'us' ? 'Yahoo Finance' : 'Upstox'}, the same data as the rest of the app, updated every 30 seconds while the market is open. Times in ${MKT === 'us' ? 'New York time' : 'IST'}. “Open in TradingView” uses your own TradingView account. Not investment advice.`
+    ? `Live 1-minute candles from ${MKT === 'us' ? 'Yahoo Finance' : 'Upstox'}, the same data as the rest of the app, updated every ${LIVE_REFRESH} seconds while the market is open. Times in ${MKT === 'us' ? 'New York time' : 'IST'}. “Open in TradingView” uses your own TradingView account. Not investment advice.`
     : `Chart by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>. Prices may be delayed 15 minutes.${idx ? ` The free chart has no index data, so this shows the index fund ${TV_ETF[CH.sym].split(':')[1]}.` : ''} Not investment advice.`;
   clearInterval(CH.timer); CH.timer = 0;
   if (m === 'tv') {
@@ -1405,11 +1405,15 @@ function chartMode(m, keep) {
     $('tvBox').firstChild.appendChild(sc);
   } else {
     $('tvBox').innerHTML = '';
-    liveFetch(); CH.timer = setInterval(() => { if (!document.hidden && marketOpen()) liveFetch(); }, REFRESH * 1000);
+    liveFetch(); CH.timer = setInterval(() => { if (!document.hidden && marketOpen() && !CH.busy) liveFetch(); }, LIVE_REFRESH * 1000);
     requestAnimationFrame(liveDraw);
   }
 }
+const LIVE_REFRESH = 5;                               // seconds between Live chart updates (one stock, only while the chart is open)
 async function liveFetch() {
+  CH.busy = true; try { await liveFetch1(); } finally { CH.busy = false; }
+}
+async function liveFetch1() {
   const sym = CH.sym; if (!CH.raw) $('lcState').textContent = 'Loading…';
   try {
     if (MKT === 'in') {                                 // India: one Upstox intraday call (daily data is already cached for the day)

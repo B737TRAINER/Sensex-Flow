@@ -3,7 +3,8 @@
 // and returns them in one small JSON reply that the app is allowed to read (CORS).
 //   GET /?k=m&s=AAPL,MSFT,...   today's 1-minute candles (regular session; last session when closed)
 //   GET /?k=d&s=AAPL,MSFT,...   daily candles for the last ~13 months (for 1M / 6M / 1Y)
-// Replies are cached for 30 s (minute data) or 6 h (daily data), so several phones share one fetch.
+// Replies are cached for 30 s (minute data; 5 s when one stock is asked for, as the app's Live chart does)
+// or 6 h (daily data), so several phones share one fetch.
 
 const ALLOWED_ORIGINS = ['https://b737trainer.github.io'];
 const MAX_SYMBOLS = 45;                       // free plan allows 50 outgoing requests per call
@@ -55,9 +56,10 @@ export default {
       }
     }));
 
+    const age = kind === 'd' ? 21600 : symbols.length === 1 ? 5 : 30;
     const reply = new Response(JSON.stringify(out), {headers: {
       'Content-Type': 'application/json',
-      'Cache-Control': `public, max-age=${kind === 'm' ? 30 : 21600}`,
+      'Cache-Control': `public, max-age=${age}`,
       ...cors,
     }});
     ctx.waitUntil(caches.default.put(cacheKey, reply.clone()));
