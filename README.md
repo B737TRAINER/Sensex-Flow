@@ -24,3 +24,16 @@ It opens full screen, updates every minute while the market is open (09:15–15:
 - **Laptop**: full flow view with boxes. Keys: ⌘K or / search, 1–4 switch range, R refresh, Esc clear.
 - **Settings**: split the chart by buying/selling or price up/down, Automatic / Light / Dark (remembered), and Export spreadsheet (uses the iPhone share sheet, so it works in the home-screen app).
 - The last data loaded is kept on the device, so the app opens with numbers straight away (marked "Saved data from …") while fresh data loads. Offline and Upstox errors show a message with Retry.
+
+## USA market
+Switch **India / USA** under the title. For the US, pick **S&P 500, Nasdaq-100, S&P 100 or Dow 30**; each is compared with its own index (S&P 500, Nasdaq-100, S&P 100, Dow Jones). Values are in $ million and times in New York time (market 9:30–16:00 ET). Links: `#us`, `#us-1m`, `#us-6m`, `#us-1y`.
+
+US candles come from Yahoo Finance, which does not let web pages read them directly, so the app reads them through a small free relay: a Cloudflare Worker whose code is in `us-relay/worker.js`. It fetches up to 45 symbols per request and caches each reply for 30 seconds, so the once-a-minute refresh stays light. Yahoo's 1-minute volumes contain occasional glitches (one minute showing a whole day's shares), so for US data any minute above 10× the stock's median minute that day is capped; the buy/sell formula is the same as for India.
+
+### Set up the relay (once, free)
+1. Sign in at dash.cloudflare.com → **Workers & Pages** → **Create** → **Create Worker**.
+2. Name it **fno-flow-us** → **Deploy**.
+3. **Edit code** → delete the sample → paste everything from `us-relay/worker.js` → **Deploy**.
+4. The app expects `https://fno-flow-us.<your-subdomain>.workers.dev`. If yours is different, open the app → USA → Settings → **US data relay** and paste the address.
+
+The stock lists (`US_UNIVERSE` in `index.html`) are as of December 2026; update them when the indexes change.
