@@ -4,7 +4,7 @@ Live map of which of the 218 NSE F&O stocks are being bought and which are being
 
 Open: https://b737trainer.github.io/Sensex-Flow/
 
-- Data: Upstox public 1-minute candles, fetched directly by your browser, refreshed once a minute while the market is open. Outside market hours it shows the last full session.
+- Data: Upstox public 1-minute candles, fetched directly by your browser, refreshed every 30 seconds while the market is open. Outside market hours it shows the last full session.
 - "Bought" and "sold" are estimated from candles: each candle's volume is split by where it closed within its high-low range (close at the high = buying, close at the low = selling), summed in Rs crore.
 - The stock list (`UNIVERSE`, symbol + ISIN + sector) lives at the top of the script in `index.html`; update it if NSE changes the F&O list.
 

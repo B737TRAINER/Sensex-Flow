@@ -339,7 +339,7 @@ footer b { color:var(--text); font-weight:600; }
   <footer>
     <b>Estimated from candles, not exchange order data.</b> Each 1-minute candle's volume is split by where it closed in its
     high–low range (close at the high = buying, at the low = selling). It is a rough proxy for order flow, not actual buy or
-    sell orders, and not investment advice. <span id="footSrc">Data: Upstox public candles (NSE), refreshed once a minute while the market is open.
+    sell orders, and not investment advice. <span id="footSrc">Data: Upstox public candles (NSE), refreshed every 30 seconds while the market is open.
     Covers all 218 NSE F&amp;O stocks;</span> the chart shows the 30 most bought and 30 most sold.
     <span class="hint-kbd">Keys: ⌘K search · 1–4 switch range · R refresh.</span>
   </footer>
@@ -383,7 +383,7 @@ footer b { color:var(--text); font-weight:600; }
       <button class="li" id="relayBtn" hidden><span class="main"><span class="name" style="font-weight:400">US data relay</span><span class="meta" id="relayTxt"></span></span><svg class="chev" width="16" height="16"><use href="#i-chev"/></svg></button>
       <button class="li" id="refresh2"><span class="main" style="font-weight:400">Refresh now</span><svg class="chev" width="16" height="16"><use href="#i-chev"/></svg></button>
     </div>
-    <p class="note">Estimated from 1-minute candles, not exchange order data. Not investment advice. <span id="noteSrc">Data from Upstox public candles, refreshed once a minute while the market is open (9:15–15:30 IST).</span></p>
+    <p class="note">Estimated from 1-minute candles, not exchange order data. Not investment advice. <span id="noteSrc">Data from Upstox public candles, refreshed every 30 seconds while the market is open (9:15–15:30 IST).</span></p>
   </div>
 </section>
 
@@ -573,9 +573,9 @@ const saveKey = () => MKT === 'in' ? 'last' : 'last-us-' + GROUP;
 const saveLast = (d, k) => idb('readwrite', st => st.put(d, k)).catch(() => {});
 const readLast = () => { const k = saveKey(); return idb('readonly', st => st.get(k)).catch(() => null); };
 
-// ---------- loading, refresh once a minute while the market is open ----------
+// ---------- loading, refresh every 30 s while the market is open ----------
 let GEN = 0, loading = false, nextAt = 0, PREV = {}, DELTA = {}, PROG = 0, FAIL = null, FLASH = new Set();
-const REFRESH = 60;                                   // seconds between updates while the market is open
+const REFRESH = 30;                                   // seconds between updates while the market is open
 function marketOpen() {
   const tz = MK().tz, [h, m] = new Date().toLocaleTimeString('en-GB', {timeZone: tz, hour12:false}).split(':').map(Number);
   const day = new Date().toLocaleDateString('en-US', {timeZone: tz, weekday:'short'});
@@ -1254,11 +1254,11 @@ function syncMarketUI() {
   $('q').placeholder = `Search ${UNIVERSE.length} stocks`;
   $('progress').setAttribute('aria-valuemax', UNIVERSE.length);
   const src = MKT === 'us'
-    ? `Data: Yahoo Finance 1-minute candles through a small relay, refreshed once a minute while the US market is open (${MK().hours}). Covers the ${UNIVERSE.length} ${esc(GROUPS[GROUP][0])} stocks; values in $ million;`
-    : `Data: Upstox public candles (NSE), refreshed once a minute while the market is open. Covers all ${UNIVERSE.length} NSE F&amp;O stocks;`;
+    ? `Data: Yahoo Finance 1-minute candles through a small relay, refreshed every 30 seconds while the US market is open (${MK().hours}). Covers the ${UNIVERSE.length} ${esc(GROUPS[GROUP][0])} stocks; values in $ million;`
+    : `Data: Upstox public candles (NSE), refreshed every 30 seconds while the market is open. Covers all ${UNIVERSE.length} NSE F&amp;O stocks;`;
   $('footSrc').innerHTML = src;
-  $('noteSrc').textContent = MKT === 'us' ? `US data from Yahoo Finance through the relay, refreshed once a minute while the US market is open (${MK().hours}). Values in $ million.`
-    : 'Data from Upstox public candles, refreshed once a minute while the market is open (9:15–15:30 IST).';
+  $('noteSrc').textContent = MKT === 'us' ? `US data from Yahoo Finance through the relay, refreshed every 30 seconds while the US market is open (${MK().hours}). Values in $ million.`
+    : 'Data from Upstox public candles, refreshed every 30 seconds while the market is open (9:15–15:30 IST).';
 }
 async function setMarket(m, fromHash, group) {
   if (m === MKT && (!group || group === GROUP)) return;
