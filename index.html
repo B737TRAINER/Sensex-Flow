@@ -24,6 +24,14 @@
   @media (prefers-reduced-motion: reduce) { .live::before { animation:none; } }
   #refresh { padding:5px 10px; }
   .card { overflow-x:auto; }
+  .tabs { display:flex; gap:6px; padding:0 14px 8px; flex-wrap:wrap; }
+  .tabs button { padding:7px 14px; border-radius:16px; }
+  .tabs button[aria-pressed=true] { background:#e8eef5; color:#030405; border-color:#e8eef5; font-weight:bold; }
+  #cmp { padding:0 14px 8px; color:#b9c4cf; font-size:12px; line-height:1.6; }
+  #cmp b { color:#fff; }
+  .tag { display:inline-block; padding:1px 6px; border-radius:3px; font-size:11px; border:1px solid; }
+  .tag.bb { color:var(--up); border-color:#1d5a3a; } .tag.ss { color:var(--dn); border-color:#5a1d2a; }
+  .tag.sb { color:#ffcf5a; border-color:#5a4a1a; } .tag.bs { color:#ffa35a; border-color:#5a3a1a; }
   .search { display:flex; align-items:center; gap:8px; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:5px 10px; width:270px; }
   .search input { background:none; border:0; color:var(--txt); font:inherit; outline:none; flex:1; }
   .search kbd { color:var(--dim); border:1px solid var(--line); border-radius:3px; padding:0 4px; font-size:10px; }
@@ -67,11 +75,18 @@
   <button id="csv">⬇ Download CSV</button>
 </header>
 
+<nav class="tabs" id="tabs">
+  <button data-v="today" aria-pressed="true">Today</button>
+  <button data-v="1m" aria-pressed="false">1 Month</button>
+  <button data-v="6m" aria-pressed="false">6 Months</button>
+  <button data-v="1y" aria-pressed="false">1 Year</button>
+</nav>
+<div id="cmp"></div>
 <div id="wrap"><canvas id="cv"></canvas><div id="tip"></div></div>
 
 <div class="tables">
-  <div class="card"><h2 class="up">▲ MOST BOUGHT TODAY (net buying, ₹ Cr)</h2><table id="tBuy"></table></div>
-  <div class="card"><h2 class="dn">▼ MOST SOLD TODAY (net selling, ₹ Cr)</h2><table id="tSell"></table></div>
+  <div class="card"><h2 class="up" id="hBuy">▲ MOST BOUGHT TODAY (net buying, ₹ Cr)</h2><table id="tBuy"></table></div>
+  <div class="card"><h2 class="dn" id="hSell">▼ MOST SOLD TODAY (net selling, ₹ Cr)</h2><table id="tSell"></table></div>
 </div>
 <footer>
   Buying/selling is estimated from 1-minute candles: each candle's volume is split by where it closed within its high–low range
@@ -103,7 +118,7 @@ async function getJ(url) {
 }
 async function chart(key) {
   const k = encodeURIComponent(key), today = istDate();
-  if (!DAILY[key] || DAILY[key].day !== today) DAILY[key] = {day: today, c: await getJ(`${API}/${k}/days/1/${today}/${daysAgo(20)}`)};
+  if (!DAILY[key] || DAILY[key].day !== today) DAILY[key] = {day: today, c: await getJ(`${API}/${k}/days/1/${today}/${daysAgo(380)}`)};
   const daily = DAILY[key].c;
   let candles = await getJ(`${API}/intraday/${k}/minutes/1`), session = today;
   if (!candles.length) {                              // market closed: show the last full session
@@ -111,7 +126,9 @@ async function chart(key) {
     candles = await getJ(`${API}/${k}/minutes/1/${session}/${session}`);
   }
   const prev = daily.find(d => d[0].slice(0,10) < session)?.[4];
-  return {session, prev, candles: candles.slice().reverse()};
+  // completed daily sessions before the one shown as "today", oldest first: used by the 1M / 6M / 1Y tabs
+  const past = daily.filter(d => d[0].slice(0,10) < session).reverse();
+  return {session, prev, candles: candles.slice().reverse(), past};
 }
 function analyse([sym, , sector], {prev, candles}) {
   const name = sym;
@@ -136,7 +153,7 @@ async function snapshot() {
   let done = 0; const pill = document.getElementById('mode');
   const stocks = (await pool(UNIVERSE, 6, async row => {
     for (let attempt = 0; attempt < 3; attempt++) {
-      try { const c = await chart('NSE_EQ|' + row[1]); session = c.session; if (!DATA) pill.textContent = `loading ${++done}/${UNIVERSE.length}…`; return analyse(row, c); }
+      try { const c = await chart('NSE_EQ|' + row[1]); session = c.session; if (!DATA) pill.textContent = `loading ${++done}/${UNIVERSE.length}…`; const a = analyse(row, c); a.past = c.past; return a; }
       catch (e) {
         if (/429/.test(e.message) && attempt < 2) { await new Promise(r => setTimeout(r, 3000 * (attempt + 1))); continue; }   // rate-limited: wait, retry
         errors.push(row[0] + ': ' + e.message); return null;
@@ -145,7 +162,7 @@ async function snapshot() {
   })).filter(Boolean);
   let index = null;
   try { const c = await chart('BSE_INDEX|SENSEX'); const p = c.candles.length ? c.candles[c.candles.length-1][4] : c.prev;
-        index = {price: p, chgPct: +((p/c.prev - 1)*100).toFixed(2)}; } catch (e) { errors.push('SENSEX: ' + e.message); }
+        index = {price: p, chgPct: +((p/c.prev - 1)*100).toFixed(2), past: c.past}; } catch (e) { errors.push('SENSEX: ' + e.message); }
   const live = session === istDate();
   return {updated: Math.floor(Date.now()/1000), mode: live ? 'live' : 'closed', session, source: 'upstox', index, stocks, errors};
 }
@@ -176,7 +193,7 @@ setInterval(() => {
 }, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && (!DATA || Date.now() - DATA.updated*1000 > 20000)) load(); });
 document.getElementById('refresh').onclick = () => load();
-const arrow = s => { const d = DELTA[s.sym]; return d == null || Math.abs(d) < 0.5 ? '' : d > 0 ? ' ▲' : ' ▼'; };
+const arrow = s => { if (VIEW !== 'today') return ''; const d = DELTA[s.sym]; return d == null || Math.abs(d) < 0.5 ? '' : d > 0 ? ' ▲' : ' ▼'; };
 
 function render() {
   const d = DATA;
@@ -189,19 +206,81 @@ function render() {
   m.textContent = d.mode === 'live' ? 'LIVE · UPSTOX' : 'MARKET CLOSED · ' + d.session; m.className = 'pill' + (d.mode === 'live' ? ' live up' : ' demo');
   document.getElementById('upd').textContent = 'updated ' + ist(d.updated, {second:'2-digit'}) + ' IST';
   document.getElementById('err').textContent = d.errors.length ? 'Skipped: ' + d.errors.join('; ') : '';
-  tables(); draw();
+  PCACHE = {}; tables(); summary(); draw();
 }
+
+// ---------- 1 Month / 6 Months / 1 Year views, built from daily candles ----------
+const PERIODS = {'1m': [21, '1 month'], '6m': [126, '6 months'], '1y': [248, '1 year']};   // trading sessions
+let VIEW = (location.hash.slice(1) in PERIODS) ? location.hash.slice(1) : 'today', PCACHE = {};
+const pattern = s => (s.today >= 0 ? 'b' : 's') + (s.netCr >= 0 ? 'b' : 's');
+// key = today's side + the period's side (b = net bought, s = net sold)
+const PATTERN = {bb: 'Bought today & over period', ss: 'Sold today & over period', bs: 'Bought today after selling', sb: 'Sold today after buying'};
+function periodStock(t, N) {
+  const D = t.past || []; if (D.length < 2) return null;
+  const n = Math.min(N, D.length - 1), base = D[D.length - n - 1][4], win = D.slice(-n);
+  let bv = 0, sv = 0, bq = 0, sq = 0, cum = 0, up = 0; const series = [], flow = [], bars = [];
+  win.forEach(([ts, o, h, l, c, v]) => {
+    const share = h > l ? (c - l) / (h - l) : 0.5, b = v*share, sl = v - b;
+    bq += b; sq += sl; bv += b*c; sv += sl*c; cum += (b - sl)*c; if (b > sl) up++;
+    series.push([Date.parse(ts)/1000, +((c/base - 1)*100).toFixed(3)]); flow.push(cum/1e7); bars.push([b*c/1e7, sl*c/1e7]);
+  });
+  return {sym: t.sym, name: t.name, sector: t.sector, price: t.price, prevClose: base,
+    chgPct: +((win[win.length-1][4]/base - 1)*100).toFixed(2), buyCr: +(bv/1e7).toFixed(2), sellCr: +(sv/1e7).toFixed(2),
+    netCr: +((bv - sv)/1e7).toFixed(2), buyVol: Math.round(bq), sellVol: Math.round(sq), series, flow, bars,
+    buyDays: up, days: n, today: t.netCr, todayChg: t.chgPct, from: win[0][0].slice(0,10), to: win[win.length-1][0].slice(0,10)};
+}
+function V() {                                         // the data the chart and tables show for the current tab
+  if (VIEW === 'today' || !DATA) return DATA;
+  if (!PCACHE[VIEW]) {
+    const [N] = PERIODS[VIEW], stocks = DATA.stocks.map(t => periodStock(t, N)).filter(Boolean);
+    const ip = DATA.index?.past, n = ip ? Math.min(N, ip.length - 1) : 0;
+    const index = ip && n > 0 ? {price: ip[ip.length-1][4], chgPct: +((ip[ip.length-1][4] / ip[ip.length-n-1][4] - 1)*100).toFixed(2)} : null;
+    PCACHE[VIEW] = {...DATA, stocks, index, from: stocks[0]?.from, to: stocks[0]?.to};
+  }
+  return PCACHE[VIEW];
+}
+function summary() {
+  const el = document.getElementById('cmp'), d = V(); if (!d) return;
+  const lbl = VIEW === 'today' ? 'Today' : PERIODS[VIEW][1];
+  document.getElementById('hBuy').textContent = `▲ MOST BOUGHT · ${lbl.toUpperCase()} (net buying, ₹ Cr)`;
+  document.getElementById('hSell').textContent = `▼ MOST SOLD · ${lbl.toUpperCase()} (net selling, ₹ Cr)`;
+  if (VIEW === 'today') { el.innerHTML = ''; return; }
+  const S = d.stocks, nb = S.filter(s => s.netCr >= 0).length, cnt = {bb:0, ss:0, bs:0, sb:0}; S.forEach(s => cnt[pattern(s)]++);
+  const ix = d.index, avg = S.reduce((a, s) => a + s.chgPct, 0) / (S.length || 1), beat = ix ? S.filter(s => s.chgPct > ix.chgPct).length : 0;
+  const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  el.innerHTML = `<b>${esc(lbl)}</b> (${esc(d.from)} → ${esc(d.to)}, ${PERIODS[VIEW][0]} sessions, before today):
+    Sensex <b class="${ix && ix.chgPct >= 0 ? 'up' : 'dn'}">${ix ? sgn(ix.chgPct) + '%' : '—'}</b> ·
+    average F&amp;O stock <b class="${avg >= 0 ? 'up' : 'dn'}">${sgn(avg)}%</b> · ${beat} of ${S.length} beat the Sensex ·
+    <b class="up">${nb}</b> net-bought / <b class="dn">${S.length - nb}</b> net-sold over the period.<br>
+    Today vs ${esc(lbl)}: <span class="tag bb">${cnt.bb} bought both</span> <span class="tag ss">${cnt.ss} sold both</span>
+    <span class="tag bs">${cnt.bs} bought today after selling</span> <span class="tag sb">${cnt.sb} sold today after buying</span>`;
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  VIEW = b.dataset.v; history.replaceState(null, '', VIEW === 'today' ? location.pathname : '#' + VIEW);
+  document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  pinned = null; if (DATA) { tables(); summary(); draw(); }
+});
+document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === VIEW));
 
 function row(x, i) {
   const tot = x.buyCr + x.sellCr || 1;
+  if (VIEW !== 'today') {
+    const p = pattern(x);
+    return `<tr data-s="${x.sym}"><td>${i+1}</td><td><b>${x.sym}</b> <span style="color:var(--dim)">${x.sector}</span></td>
+      <td>${fmt(x.price)}</td><td class="${x.chgPct>=0?'up':'dn'}">${sgn(x.chgPct)}%</td>
+      <td class="${x.netCr>=0?'up':'dn'}"><b>${sgn(x.netCr)}</b></td><td>${x.buyDays}/${x.days}</td>
+      <td class="${x.today>=0?'up':'dn'}">${sgn(x.today)}</td><td><span class="tag ${p}">${PATTERN[p]}</span></td></tr>`;
+  }
   return `<tr data-s="${x.sym}"><td>${i+1}</td><td><b>${x.sym}</b> <span style="color:var(--dim)">${x.sector}</span></td>
     <td>${fmt(x.price)}</td><td class="${x.chgPct>=0?'up':'dn'}">${sgn(x.chgPct)}%</td>
     <td>${fmt(x.buyCr)}</td><td>${fmt(x.sellCr)}</td><td class="${x.netCr>=0?'up':'dn'}"><b>${sgn(x.netCr)}</b></td>
     <td><span class="bar"><i style="width:${(x.buyCr/tot*100).toFixed(1)}%"></i></span> ${(x.buyCr/tot*100).toFixed(0)}%</td></tr>`;
 }
 function tables() {
-  const head = '<tr><th>#</th><th>Stock</th><th>Price</th><th>Chg</th><th>Buy ₹Cr</th><th>Sell ₹Cr</th><th>Net ₹Cr</th><th>Buy share</th></tr>';
-  const by = [...DATA.stocks].sort((a,b) => b.netCr - a.netCr);
+  const head = VIEW === 'today'
+    ? '<tr><th>#</th><th>Stock</th><th>Price</th><th>Chg</th><th>Buy ₹Cr</th><th>Sell ₹Cr</th><th>Net ₹Cr</th><th>Buy share</th></tr>'
+    : `<tr><th>#</th><th>Stock</th><th>Price now</th><th>${PERIODS[VIEW][1]} chg</th><th>Net ₹Cr</th><th>Buying days</th><th>Today ₹Cr</th><th>Today vs period</th></tr>`;
+  const by = [...V().stocks].sort((a,b) => b.netCr - a.netCr);
   document.getElementById('tBuy').innerHTML = head + by.filter(x => x.netCr > 0).slice(0, 30).map(row).join('');
   document.getElementById('tSell').innerHTML = head + by.filter(x => x.netCr <= 0).reverse().slice(0, 30).map(row).join('');
   document.querySelectorAll('tr[data-s]').forEach(tr => tr.onclick = () => {
@@ -234,14 +313,15 @@ function draw() {
   const dpr = devicePixelRatio || 1, H = cv.clientHeight;
   cv.width = W*dpr; cv.height = H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.fillStyle = '#030405'; ctx.fillRect(0,0,W,H); hits = [];
-  const ALL = DATA.stocks, q = document.getElementById('q').value.trim().toUpperCase();
+  const ALL = V().stocks, q = document.getElementById('q').value.trim().toUpperCase(), PER = VIEW !== 'today';
+  const fmtT = t => PER ? new Date(t*1000).toLocaleDateString('en-IN', {day:'2-digit', month:'short', timeZone:'Asia/Kolkata'}) : ist(t);
   const metric = document.getElementById('tileMetric').value;
   // only the 30 strongest on each side are drawn: top 30 bought above, top 30 sold below
   const byM = [...ALL].sort((a,b) => b[metric] - a[metric]);
   const S = [...byM.filter(s => s[metric] >= 0).slice(0, 30), ...byM.filter(s => s[metric] < 0).slice(-30)], n = S.length;
   const qHit = q && ALL.find(x => x.sym.includes(q));
   const focus = pinned || hover || (qHit && S.includes(qHit) ? qHit.sym : null);
-  const qNote = qHit && !S.includes(qHit) ? `${qHit.sym}: net ${sgn(qHit.netCr)} Cr, ${sgn(qHit.chgPct)}% (not in today's top 30 either side)` : '';
+  const qNote = qHit && !S.includes(qHit) ? `${qHit.sym}: net ${sgn(qHit.netCr)} Cr, ${sgn(qHit.chgPct)}% (not in the top 30 either side)` : '';
   const BUY = metric === 'netCr';
   // bought/sold view: each line is the stock's running net buying (₹ Cr), so it ends exactly where it ranks
   const pts = s => BUY ? s.series.map(([t], i) => [t, s.flow[i]]) : s.series;
@@ -301,7 +381,8 @@ function draw() {
   const step = (hi - lo) > 6 ? 1 : (hi - lo) > 3 ? 0.5 : 0.25;
   const ticks = BUY ? [0,10,25,50,100,250,500,1000,2500,5000].flatMap(v => v ? [v, -v] : [0]).filter(v => tf(v) >= lo && tf(v) <= hi)
                     : Array.from({length: Math.floor((hi - lo)/step) + 1}, (_, i) => Math.ceil(lo/step)*step + i*step);
-  ticks.forEach(p => { ctx.fillText((p>0?'+':'') + (+p.toFixed(2)), xAx + 7, Y(p) + 3); ctx.fillRect(xAx + 3, Y(p), 3, 1); });
+  let lastY = -99; const kept = ticks.sort((a, b) => Y(a) - Y(b)).filter(p => { const ok = Y(p) - lastY >= 12; if (ok) lastY = Y(p); return ok; });   // no overlapping tick labels
+  kept.forEach(p => { ctx.fillText((p>0?'+':'') + (+p.toFixed(2)), xAx + 7, Y(p) + 3); ctx.fillRect(xAx + 3, Y(p), 3, 1); });
   ctx.fillStyle = '#8a97a5'; ctx.fillText(BUY ? 'RUNNING NET BUYING, ₹ CR (√ SCALE)' : 'PRICE CHANGE, %', xL, top - 8);
 
   // ---------- sector labels at their real level, blue guide lines into the river (wide screens) ----------
@@ -353,9 +434,10 @@ function draw() {
   ctx.font = 'bold 9px ui-monospace,monospace'; ctx.textAlign = 'right'; ctx.fillStyle = '#fff'; ctx.fillText(String(n), xNow - 4, y0 - 4);
   // time axis
   ctx.font = '9px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#56626e';
-  ctx.fillText(ist(tMin), xL, H - 12);
-  for (let t = tMin + 2700; t < tNow - (M ? 3600 : 1500); t += (M ? 7200 : 3600)) ctx.fillText(ist(t), X(t), H - 12);   // phone: every 2 h
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 9px ui-monospace,monospace'; ctx.fillText(ist(tNow), xNow, H - 12);
+  ctx.fillText(fmtT(tMin), xL, H - 12);
+  if (PER) { const k = M ? 2 : 4; for (let j = 1; j < k; j++) { const t = tMin + (tNow - tMin) * j / k; ctx.fillText(fmtT(t), X(t), H - 12); } }
+  else for (let t = tMin + 2700; t < tNow - (M ? 3600 : 1500); t += (M ? 7200 : 3600)) ctx.fillText(ist(t), X(t), H - 12);   // phone: every 2 h
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 9px ui-monospace,monospace'; ctx.fillText(fmtT(tNow), xNow, H - 12);
 
   // ---------- the column: one slice per stock, best on top ----------
   const sh = (bot - top) / n, mag = Math.max(...S.map(s => Math.abs(s[metric])), .01);
@@ -376,7 +458,9 @@ function draw() {
       ctx.font = '9px ui-monospace,monospace'; ctx.fillStyle = '#6b7784'; ctx.fillText(String(r).padStart(2), xC + cW + 4, ty);
       ctx.font = `bold 11px ui-monospace,monospace`; ctx.fillStyle = f ? '#fff' : '#e9eff5'; ctx.fillText(s.sym.slice(0, 10), xC + cW + 20, ty);
       ctx.textAlign = 'right'; ctx.font = '10px ui-monospace,monospace'; ctx.fillStyle = `rgb(${col})`;
-      ctx.fillText((BUY ? sgn(s.netCr).replace(/\.\d+$/, '') : sgn(s.chgPct) + '%') + arrow(s), W - 4, ty); ctx.globalAlpha = 1;
+      ctx.fillText((BUY ? sgn(s.netCr).replace(/\.\d+$/, '') : sgn(s.chgPct) + '%') + arrow(s), W - 4, ty);
+      if (PER) { ctx.fillStyle = s.today >= 0 ? UP : DN; ctx.beginPath(); ctx.arc(xC + cW - 6, ty - 3.5, 3, 0, 7); ctx.fill(); }   // today's side
+      ctx.globalAlpha = 1;
     }
   });
   ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.2; ctx.strokeRect(xC + .5, top + .5, cW - 1, bot - top - 1);
@@ -447,7 +531,8 @@ function probe(e) {
     tip.innerHTML = `<b>${s.name}</b> <span style="color:var(--dim)">${s.sym} · ${s.sector}</span><br>
       ₹${fmt(s.price)} <span class="${s.chgPct>=0?'up':'dn'}">${sgn(s.chgPct)}%</span><br>
       Est. buy ₹${fmt(s.buyCr)} Cr · sell ₹${fmt(s.sellCr)} Cr<br>
-      Net <b class="${s.netCr>=0?'up':'dn'}">${sgn(s.netCr)} Cr</b> · buy share ${(s.buyCr/tot*100).toFixed(0)}%`;
+      Net <b class="${s.netCr>=0?'up':'dn'}">${sgn(s.netCr)} Cr</b> · buy share ${(s.buyCr/tot*100).toFixed(0)}%` +
+      (VIEW !== 'today' ? `<br>${PERIODS[VIEW][1]}: ${s.buyDays}/${s.days} buying days<br>Today: <b class="${s.today>=0?'up':'dn'}">${sgn(s.today)} Cr</b>, ${sgn(s.todayChg)}%<br><span class="tag ${pattern(s)}">${PATTERN[pattern(s)]}</span>` : '');
     tip.style.display = 'block';
     tip.style.left = Math.max(4, Math.min(mx + 14, cv.clientWidth - 230)) + 'px'; tip.style.top = (my + 14) + 'px';
   } else tip.style.display = 'none';
@@ -460,11 +545,11 @@ document.getElementById('tileMetric').addEventListener('change', draw);
 addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); document.getElementById('q').focus(); } });
 addEventListener('resize', draw);
 document.getElementById('csv').onclick = () => {
-  const cols = ['sym','name','sector','price','prevClose','chgPct','buyCr','sellCr','netCr','buyVol','sellVol'];
-  const rows = [...DATA.stocks].sort((a,b) => b.netCr - a.netCr).map(s => cols.map(c => JSON.stringify(s[c])).join(','));
+  const cols = ['sym','name','sector','price','prevClose','chgPct','buyCr','sellCr','netCr','buyVol','sellVol', ...(VIEW !== 'today' ? ['buyDays','days','today','todayChg'] : [])];
+  const rows = [...V().stocks].sort((a,b) => b.netCr - a.netCr).map(s => cols.map(c => JSON.stringify(s[c])).join(','));
   const blob = new Blob([cols.join(',') + '\n' + rows.join('\n')], {type:'text/csv'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-  a.download = 'sensex_flow_' + new Date(DATA.updated*1000).toISOString().slice(0,16).replace(/[:T]/g,'-') + '.csv'; a.click();
+  a.download = 'fno_flow_' + VIEW + '_' + new Date(DATA.updated*1000).toISOString().slice(0,16).replace(/[:T]/g,'-') + '.csv'; a.click();
 };
 load();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
