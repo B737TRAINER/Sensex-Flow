@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sensex Flow · Most bought / most sold</title>
+<meta name="description" content="Live map of which Sensex stocks are being bought and sold today, from 1-minute candles.">
+<style>
+  :root { --bg:#030405; --panel:#0a0d11; --line:#1a222c; --txt:#d7e0ea; --dim:#66727f; --up:#39ff8f; --dn:#ff4d6a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  header { display:flex; align-items:center; gap:14px; padding:8px 14px; flex-wrap:wrap; }
+  .search { display:flex; align-items:center; gap:8px; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:5px 10px; width:270px; }
+  .search input { background:none; border:0; color:var(--txt); font:inherit; outline:none; flex:1; }
+  .search kbd { color:var(--dim); border:1px solid var(--line); border-radius:3px; padding:0 4px; font-size:10px; }
+  .idx b { font-size:15px; }
+  .pill { padding:2px 8px; border:1px solid var(--line); border-radius:4px; color:var(--dim); font-size:11px; }
+  .pill.demo { color:#ffcf5a; border-color:#5a4a1a; }
+  .up { color:var(--up); } .dn { color:var(--dn); }
+  .spacer { flex:1; }
+  select, button { background:var(--panel); color:var(--txt); border:1px solid var(--line); border-radius:5px; padding:5px 9px; font:inherit; cursor:pointer; }
+  button:hover, select:hover { border-color:#3a4a5c; }
+  #wrap { position:relative; }
+  canvas { display:block; width:100%; height:max(720px, calc(100vh - 50px)); }
+  #tip { position:absolute; pointer-events:none; background:#0b1118f2; border:1px solid #2a3644; padding:8px 10px; border-radius:6px; display:none; min-width:200px; z-index:5; }
+  .tables { display:grid; grid-template-columns:1fr 1fr; gap:16px; padding:16px; }
+  @media (max-width:1000px) { .tables { grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; }
+  .card h2 { font-size:13px; margin:0 0 8px; letter-spacing:.06em; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { padding:5px 6px; text-align:right; border-bottom:1px solid #121922; white-space:nowrap; }
+  th { color:var(--dim); font-weight:normal; font-size:11px; }
+  td:nth-child(2), th:nth-child(2) { text-align:left; }
+  tr:hover td { background:#0f1620; cursor:pointer; }
+  .bar { display:inline-block; width:70px; height:7px; background:var(--dn); border-radius:2px; overflow:hidden; vertical-align:middle; }
+  .bar i { display:block; height:100%; background:var(--up); }
+  footer { color:var(--dim); padding:0 16px 20px; font-size:11px; }
+  #err { color:#ffb35a; }
+</style>
+</head>
+<body>
+<header>
+  <label class="search">🔍<input id="q" placeholder="Search 30 stocks"><kbd>⌘K</kbd></label>
+  <span class="idx">SENSEX <b id="idxP">—</b> <span id="idxC"></span></span>
+  <span class="pill" id="mode">loading…</span>
+  <span class="pill" id="upd"></span>
+  <div class="spacer"></div>
+  <select id="tileMetric" title="How stocks are split and ranked">
+    <option value="netCr">Split: being bought vs being sold</option>
+    <option value="chgPct">Split: price up vs price down</option>
+  </select>
+  <button id="csv">⬇ Download CSV</button>
+</header>
+
+<div id="wrap"><canvas id="cv"></canvas><div id="tip"></div></div>
+
+<div class="tables">
+  <div class="card"><h2 class="up">▲ MOST BOUGHT TODAY (net buying, ₹ Cr)</h2><table id="tBuy"></table></div>
+  <div class="card"><h2 class="dn">▼ MOST SOLD TODAY (net selling, ₹ Cr)</h2><table id="tSell"></table></div>
+</div>
+<footer>
+  Buying/selling is estimated from 1-minute candles: each candle's volume is split by where it closed within its high–low range
+  (close at high = buying, close at low = selling). It is a proxy for order flow, not actual exchange buy/sell orders.
+  Bars inside each box: one row per 15 minutes, green = estimated buying, red = selling.
+  Data: Upstox public 1-minute candles (NSE prices of the Sensex constituents), refreshed every 30 s while the market is open. <span id="err"></span>
+</footer>
+
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), tip = document.getElementById('tip');
+let DATA = null, hits = [], hover = null, pinned = null;
+const UP = '#39ff8f', DN = '#ff4d6a', UPr = '57,255,143', DNr = '255,77,106', BLUE = 'rgba(110,120,255,.75)';
+const fmt = (n, d=2) => n.toLocaleString('en-IN', {minimumFractionDigits:d, maximumFractionDigits:d});
+const sgn = n => (n > 0 ? '+' : '') + fmt(n);
+const ist = (t, o={}) => new Date(t*1000).toLocaleTimeString('en-IN', {hour:'2-digit', minute:'2-digit', hour12:false, timeZone:'Asia/Kolkata', ...o});
+
+
+// ---------- data: fetched straight from Upstox's public candle API in the browser ----------
+const SENSEX = [
+ ["RELIANCE","INE002A01018","Reliance","Oil & Gas"],["HDFCBANK","INE040A01034","HDFC Bank","Bank"],
+ ["ICICIBANK","INE090A01021","ICICI Bank","Bank"],["SBIN","INE062A01020","SBI","PSU Bank"],
+ ["KOTAKBANK","INE237A01036","Kotak Bank","Bank"],["AXISBANK","INE238A01034","Axis Bank","Bank"],
+ ["BAJFINANCE","INE296A01032","Bajaj Finance","NBFC"],["BAJAJFINSV","INE918I01026","Bajaj Finserv","NBFC"],
+ ["INFY","INE009A01021","Infosys","IT"],["TCS","INE467B01029","TCS","IT"],["HCLTECH","INE860A01027","HCL Tech","IT"],
+ ["TECHM","INE669C01036","Tech Mahindra","IT"],["BHARTIARTL","INE397D01024","Bharti Airtel","Telecom"],
+ ["ITC","INE154A01025","ITC","FMCG"],["HINDUNILVR","INE030A01027","HUL","FMCG"],
+ ["ASIANPAINT","INE021A01026","Asian Paints","Consumer"],["TITAN","INE280A01028","Titan","Consumer"],
+ ["TRENT","INE849A01020","Trent","Consumer"],["ETERNAL","INE758T01015","Eternal","New-Age"],
+ ["LT","INE018A01030","L&T","Cap Goods"],["BEL","INE263A01024","Bharat Elec","Defence"],
+ ["ULTRACEMCO","INE481G01011","UltraTech","Cement"],["MARUTI","INE585B01010","Maruti","Auto"],
+ ["M&M","INE101A01026","M&M","Auto"],["TMPV","INE155A01022","Tata Motors PV","Auto"],
+ ["TATASTEEL","INE081A01020","Tata Steel","Metal"],["SUNPHARMA","INE044A01036","Sun Pharma","Pharma"],
+ ["NTPC","INE733E01010","NTPC","Power"],["POWERGRID","INE752E01010","Power Grid","Power"],
+ ["ADANIPORTS","INE742F01042","Adani Ports","Logistics"],
+];
+const API = 'https://api.upstox.com/v3/historical-candle';
+const istDate = (d = new Date()) => d.toLocaleDateString('en-CA', {timeZone:'Asia/Kolkata'});   // YYYY-MM-DD
+const daysAgo = n => istDate(new Date(Date.now() - n*864e5));
+const DAILY = {};                                     // key -> daily candles (newest first), fetched once per day
+async function getJ(url) {
+  const r = await fetch(url, {headers:{Accept:'application/json'}});
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return (await r.json()).data.candles;
+}
+async function chart(key) {
+  const k = encodeURIComponent(key), today = istDate();
+  if (!DAILY[key] || DAILY[key].day !== today) DAILY[key] = {day: today, c: await getJ(`${API}/${k}/days/1/${today}/${daysAgo(20)}`)};
+  const daily = DAILY[key].c;
+  let candles = await getJ(`${API}/intraday/${k}/minutes/1`), session = today;
+  if (!candles.length) {                              // market closed: show the last full session
+    session = daily[0][0].slice(0,10);
+    candles = await getJ(`${API}/${k}/minutes/1/${session}/${session}`);
+  }
+  const prev = daily.find(d => d[0].slice(0,10) < session)?.[4];
+  return {session, prev, candles: candles.slice().reverse()};
+}
+function analyse([sym, , name, sector], {prev, candles}) {
+  let bv = 0, sv = 0, bq = 0, sq = 0, cum = 0; const series = [], flow = [], bars = [];
+  const t0 = candles.length ? Date.parse(candles[0][0]) / 1000 : 0;
+  candles.forEach(([ts, o, h, l, c, v]) => {
+    const t = Date.parse(ts) / 1000, share = h > l ? (c - l) / (h - l) : 0.5, b = v*share, s = v - b;
+    bq += b; sq += s; bv += b*c; sv += s*c; cum += (b - s)*c;
+    const k = Math.min(24, Math.floor((t - t0) / 900)); bars[k] ??= [0, 0]; bars[k][0] += b*c/1e7; bars[k][1] += s*c/1e7;
+    series.push([t, +((c/prev - 1)*100).toFixed(3)]); flow.push(cum/1e7);
+  });
+  const price = candles.length ? candles[candles.length-1][4] : prev;
+  const thin = a => a.length > 200 ? a.filter((_, i) => i % 2 === 0) : a;
+  return {sym, name, sector, price, prevClose: prev, chgPct: +((price/prev - 1)*100).toFixed(2),
+    buyVol: Math.round(bq), sellVol: Math.round(sq), buyCr: +(bv/1e7).toFixed(2), sellCr: +(sv/1e7).toFixed(2),
+    netCr: +((bv - sv)/1e7).toFixed(2), series: thin(series), flow: thin(flow), bars: [...bars].map(b => b || [0,0])};
+}
+async function snapshot() {
+  const errors = []; let session = null;
+  const pool = async (items, n, fn) => { const out = []; let i = 0;
+    await Promise.all(Array.from({length: n}, async () => { while (i < items.length) { const j = i++; out[j] = await fn(items[j]); } })); return out; };
+  const stocks = (await pool(SENSEX, 6, async row => {
+    try { const c = await chart('NSE_EQ|' + row[1]); session = c.session; return analyse(row, c); }
+    catch (e) { errors.push(row[0] + ': ' + e.message); return null; }
+  })).filter(Boolean);
+  let index = null;
+  try { const c = await chart('BSE_INDEX|SENSEX'); const p = c.candles.length ? c.candles[c.candles.length-1][4] : c.prev;
+        index = {price: p, chgPct: +((p/c.prev - 1)*100).toFixed(2)}; } catch (e) { errors.push('SENSEX: ' + e.message); }
+  const live = session === istDate();
+  return {updated: Math.floor(Date.now()/1000), mode: live ? 'live' : 'closed', session, source: 'upstox', index, stocks, errors};
+}
+
+async function load() {
+  try { DATA = await snapshot(); render(); }
+  catch (e) { document.getElementById('err').textContent = 'Fetch failed: ' + e; }
+}
+
+function render() {
+  const d = DATA;
+  if (d.index) {
+    document.getElementById('idxP').textContent = fmt(d.index.price);
+    const c = document.getElementById('idxC');
+    c.textContent = sgn(d.index.chgPct) + '%'; c.className = d.index.chgPct >= 0 ? 'up' : 'dn';
+  }
+  const m = document.getElementById('mode');
+  m.textContent = d.mode === 'live' ? 'LIVE · UPSTOX' : 'MARKET CLOSED · showing ' + d.session; m.className = 'pill' + (d.mode === 'live' ? '' : ' demo');
+  document.getElementById('upd').textContent = 'updated ' + ist(d.updated, {second:'2-digit'}) + ' IST';
+  document.getElementById('err').textContent = d.errors.length ? 'Skipped: ' + d.errors.join('; ') : '';
+  tables(); draw();
+}
+
+function row(x, i) {
+  const tot = x.buyCr + x.sellCr || 1;
+  return `<tr data-s="${x.sym}"><td>${i+1}</td><td><b>${x.sym}</b> <span style="color:var(--dim)">${x.sector}</span></td>
+    <td>${fmt(x.price)}</td><td class="${x.chgPct>=0?'up':'dn'}">${sgn(x.chgPct)}%</td>
+    <td>${fmt(x.buyCr)}</td><td>${fmt(x.sellCr)}</td><td class="${x.netCr>=0?'up':'dn'}"><b>${sgn(x.netCr)}</b></td>
+    <td><span class="bar"><i style="width:${(x.buyCr/tot*100).toFixed(1)}%"></i></span> ${(x.buyCr/tot*100).toFixed(0)}%</td></tr>`;
+}
+function tables() {
+  const head = '<tr><th>#</th><th>Stock</th><th>Price</th><th>Chg</th><th>Buy ₹Cr</th><th>Sell ₹Cr</th><th>Net ₹Cr</th><th>Buy share</th></tr>';
+  const by = [...DATA.stocks].sort((a,b) => b.netCr - a.netCr);
+  document.getElementById('tBuy').innerHTML = head + by.filter(x => x.netCr > 0).map(row).join('');
+  document.getElementById('tSell').innerHTML = head + by.filter(x => x.netCr <= 0).reverse().map(row).join('');
+  document.querySelectorAll('tr[data-s]').forEach(tr => tr.onclick = () => {
+    pinned = pinned === tr.dataset.s ? null : tr.dataset.s; draw(); window.scrollTo({top:0, behavior:'smooth'});
+  });
+}
+
+// lay tiles out in balanced columns, each tile's height proportional to its weight
+function treeCols(items, x, y, w, h, weight) {
+  if (!items.length) return [];
+  const cols = Math.max(1, Math.min(4, Math.round(w / 150), items.length));
+  const bins = Array.from({length: cols}, () => ({sum: 0, list: []}));
+  items.forEach(s => { const b = bins.reduce((a, c) => c.sum < a.sum ? c : a); b.list.push(s); b.sum += weight(s); });
+  const out = [], cw = w / cols;
+  bins.forEach((b, ci) => {
+    let yy = y;
+    b.list.forEach(s => { const th = h * weight(s) / b.sum; out.push({s, x: x + ci*cw, y: yy, w: cw - 4, h: th - 4}); yy += th; });
+  });
+  return out;
+}
+
+function glowText(t, x, y, col, font) {
+  ctx.font = font; ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 8; ctx.fillText(t, x, y); ctx.shadowBlur = 0;
+}
+
+function draw() {
+  if (!DATA) return;
+  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W*dpr; cv.height = H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle = '#030405'; ctx.fillRect(0,0,W,H); hits = [];
+  const S = DATA.stocks, n = S.length, q = document.getElementById('q').value.trim().toUpperCase();
+  const focus = pinned || hover || (q && S.find(x => x.sym.includes(q) || x.name.toUpperCase().includes(q))?.sym);
+  const metric = document.getElementById('tileMetric').value;
+  const last = s => s.series.length ? s.series[s.series.length-1][1] : 0;
+  const bull = s => s[metric] >= 0;                     // green = being bought (or price up)
+  const BUY = metric === 'netCr';
+
+  // geometry
+  const top = 86, bot = H - 30;
+  const xAx = 16, xL = 230, xR = Math.max(xL + 320, W * 0.54);
+  const xC = xR + 14, cW = 58, tilesX = xC + cW + 120, tilesW = W - tilesX - 8;
+
+  // scales (asymmetric, like the reference: zero sits wherever the market puts it)
+  let tMin = Infinity, tMax = -Infinity, lo = -0.25, hi = 0.25;
+  S.forEach(s => s.series.forEach(([t,p]) => { tMin = Math.min(tMin,t); tMax = Math.max(tMax,t); lo = Math.min(lo,p); hi = Math.max(hi,p); }));
+  const tNow = tMax; if (tMax - tMin < 1800) tMax = tMin + 1800;   // river ends at the latest candle
+  const pad = (hi - lo) * 0.05; lo -= pad; hi += pad;
+  const X = t => xL + (t - tMin) / (tMax - tMin) * (xR - xL);
+  const Y = p => top + (hi - p) / (hi - lo) * (bot - top);
+  const xNow = X(tNow), y0 = Y(0);
+
+  const sorted = [...S].sort((a,b) => b[metric] - a[metric]);
+  const nUp = S.filter(bull).length, nDn = n - nUp;
+
+  // ---------- top strip: every stock's move, worst → best, with weakest/strongest sector ----------
+  const sec = {};
+  S.forEach(s => (sec[s.sector] ??= []).push(s.chgPct));
+  const secs = Object.entries(sec).map(([k,v]) => [k, v.reduce((a,b)=>a+b,0)/v.length]).sort((a,b) => b[1]-a[1]);
+  const sy = 44, sMax = Math.max(...S.map(s => Math.abs(s[metric])), .01);
+  ctx.strokeStyle = '#2a3440'; ctx.setLineDash([2,3]); ctx.beginPath(); ctx.moveTo(xL - 180, sy); ctx.lineTo(xR, sy); ctx.stroke(); ctx.setLineDash([]);
+  const asc = [...sorted].reverse(), sw = (xR - (xL - 180)) / n;
+  asc.forEach((s, i) => {
+    const x = xL - 180 + i*sw, hgt = Math.sign(s[metric]) * Math.sqrt(Math.abs(s[metric]) / sMax) * 16, col = bull(s) ? UPr : DNr;
+    const g = ctx.createLinearGradient(0, sy, 0, sy - hgt); g.addColorStop(0, `rgba(${col},.15)`); g.addColorStop(1, `rgba(${col},.9)`);
+    ctx.fillStyle = g; ctx.fillRect(x + 1, Math.min(sy, sy - hgt), sw - 2, Math.abs(hgt) + 1);
+    ctx.fillStyle = `rgb(${col})`; ctx.beginPath(); ctx.arc(x + sw/2, sy - hgt, 1.6, 0, 7); ctx.fill();
+  });
+  ctx.textAlign = 'left';
+  const ws = secs[secs.length-1], bs = secs[0];
+  glowText(`${ws[0].toUpperCase()} ${sgn(ws[1])}% ↘`, xL - 180, 20, DN, 'bold 11px ui-monospace,monospace');
+  ctx.textAlign = 'right'; glowText(`↗ ${bs[0].toUpperCase()} ${sgn(bs[1])}%`, xR, 20, UP, 'bold 11px ui-monospace,monospace');
+  // bullish / bearish counters above the column
+  ctx.textAlign = 'left';
+  ctx.font = '9px ui-monospace,monospace'; ctx.fillStyle = '#8a97a5'; ctx.fillText(BUY ? '▲ BEING BOUGHT' : '▲ PRICE UP', xC, 16);
+  glowText(String(nUp), xC, 38, UP, 'bold 22px ui-monospace,monospace');
+  ctx.font = '9px ui-monospace,monospace'; ctx.fillStyle = '#8a97a5'; ctx.fillText(BUY ? '▼ BEING SOLD' : '▼ PRICE DOWN', xC, 52);
+  glowText(String(nDn), xC, 74, DN, 'bold 22px ui-monospace,monospace');
+
+  // ---------- left axis: green above zero, red below ----------
+  ctx.fillStyle = UP; ctx.shadowColor = UP; ctx.shadowBlur = 6; ctx.fillRect(xAx, top, 3, y0 - top);
+  ctx.fillStyle = DN; ctx.shadowColor = DN; ctx.fillRect(xAx, y0, 3, bot - y0); ctx.shadowBlur = 0;
+  ctx.font = '9px ui-monospace,monospace'; ctx.textAlign = 'left'; ctx.fillStyle = '#56626e';
+  const step = (hi - lo) > 6 ? 1 : (hi - lo) > 3 ? 0.5 : 0.25;
+  for (let p = Math.ceil(lo/step)*step; p <= hi; p += step) {
+    ctx.fillText((p>0?'+':'') + (+p.toFixed(2)), xAx + 7, Y(p) + 3);
+    ctx.fillRect(xAx + 3, Y(p), 3, 1);
+  }
+
+  // ---------- sector labels at their real level, blue guide lines into the river ----------
+  const lab = secs.map(([name, avg]) => ({name, avg, y: Y(avg)}));
+  for (let k = 0; k < 40; k++) for (let i = 1; i < lab.length; i++) {          // push overlapping labels apart
+    const d = lab[i].y - lab[i-1].y; if (d < 17) { lab[i].y += (17 - d)/2; lab[i-1].y -= (17 - d)/2; }
+  }
+  lab.forEach(({name, avg, y}) => {
+    const col = avg >= 0 ? UP : DN, ry = Y(avg);
+    ctx.strokeStyle = BLUE; ctx.lineWidth = 1.2; ctx.shadowColor = BLUE; ctx.shadowBlur = 6;
+    ctx.beginPath(); ctx.moveTo(xL - 4, y + 4); ctx.lineTo(xL + 4, ry);
+    ctx.lineTo(xL + (xR - xL) * (0.25 + 0.35 * Math.min(1, Math.abs(avg) / Math.max(hi, -lo))), ry); ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.font = 'bold 10px ui-monospace,monospace'; ctx.textAlign = 'left'; ctx.fillStyle = '#e8eef5';
+    ctx.fillText(name.toUpperCase(), 70, y);
+    ctx.textAlign = 'right'; ctx.fillStyle = col; ctx.fillText(sgn(avg) + '%', xL - 8, y);
+    ctx.fillStyle = col; ctx.fillRect(70, y + 3, xL - 78, 1.5);
+  });
+
+  // ---------- the river ----------
+  ctx.fillStyle = '#0e141b';                                                       // dot matrix
+  for (let x = xL; x <= xR; x += 10) for (let y = top; y <= bot; y += 10) ctx.fillRect(x, y, 1, 1);
+  // dotted level rows at each stock's current %
+  ctx.setLineDash([1, 3]); ctx.lineWidth = 1;
+  S.forEach(s => { ctx.strokeStyle = `rgba(${bull(s) ? UPr : DNr},.35)`; ctx.beginPath(); ctx.moveTo(xL + 40, Y(last(s))); ctx.lineTo(xNow, Y(last(s))); ctx.stroke(); });
+  ctx.setLineDash([]);
+  // translucent fills between each line and zero build the green/red fan
+  S.forEach(s => {
+    if (!s.series.length) return;
+    ctx.fillStyle = `rgba(${bull(s) ? UPr : DNr},.045)`;
+    ctx.beginPath(); ctx.moveTo(xL, y0); s.series.forEach(([t,p]) => ctx.lineTo(X(t), Y(p))); ctx.lineTo(X(s.series[s.series.length-1][0]), y0); ctx.fill();
+  });
+  // lines (focused one last)
+  ctx.lineJoin = 'round';
+  [...S].sort((a,b) => (a.sym === focus) - (b.sym === focus)).forEach(s => {
+    const f = s.sym === focus, dim = focus && !f, col = bull(s) ? UPr : DNr;
+    ctx.strokeStyle = f ? '#fff' : `rgba(${col},${dim ? .15 : .7})`;
+    ctx.lineWidth = f ? 2.4 : 1; ctx.shadowColor = `rgb(${col})`; ctx.shadowBlur = dim ? 0 : f ? 14 : 5;
+    ctx.beginPath(); ctx.moveTo(xL, y0); s.series.forEach(([t,p]) => ctx.lineTo(X(t), Y(p))); ctx.stroke();
+  });
+  ctx.shadowBlur = 0;
+  // zero line + origin + now line
+  ctx.strokeStyle = 'rgba(200,255,220,.9)'; ctx.lineWidth = 1.5; ctx.shadowColor = UP; ctx.shadowBlur = 10;
+  ctx.beginPath(); ctx.moveTo(xL, y0); ctx.lineTo(xC + cW, y0); ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(xL, y0, 4, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(xNow, top - 6); ctx.lineTo(xNow, bot); ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.font = 'bold 9px ui-monospace,monospace'; ctx.textAlign = 'right'; ctx.fillStyle = '#fff'; ctx.fillText(String(n), xNow - 4, y0 - 4);
+  // time axis
+  ctx.font = '9px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#56626e';
+  ctx.fillText(ist(tMin), xL, H - 12);
+  for (let t = tMin + 2700; t < tNow - 1500; t += 3600) ctx.fillText(ist(t), X(t), H - 12);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 9px ui-monospace,monospace'; ctx.fillText(ist(tNow), xNow, H - 12);
+
+  // ---------- the column: one slice per stock, best on top ----------
+  const sh = (bot - top) / n, mag = Math.max(...S.map(s => Math.abs(s[metric])), .01);
+  ctx.fillStyle = '#080b0f'; ctx.fillRect(xC, top, cW, bot - top);
+  const slice = {};
+  sorted.forEach((s, i) => {
+    const y = top + i*sh, col = bull(s) ? UPr : DNr, f = s.sym === focus, dim = focus && !f;
+    slice[s.sym] = y + sh/2;
+    ctx.fillStyle = `rgba(${col},${(0.18 + 0.7 * Math.sqrt(Math.abs(s[metric])/mag)) * (dim ? .4 : 1)})`; ctx.fillRect(xC, y + .5, cW, sh - 1);
+    ctx.fillStyle = `rgba(${col},.9)`; ctx.fillRect(xC, y + sh/2 - .5, cW * Math.sqrt(Math.abs(s[metric])/mag), 1);
+    // connector from the stock's line end into its slice
+    ctx.strokeStyle = f ? '#fff' : `rgba(${col},${dim ? .1 : .45})`; ctx.lineWidth = f ? 1.6 : .7;
+    ctx.beginPath(); ctx.moveTo(xNow, Y(last(s))); ctx.bezierCurveTo(xNow + 8, Y(last(s)), xC - 6, y + sh/2, xC, y + sh/2); ctx.stroke();
+    hits.push({s, x: xC, y, w: cW, h: sh});
+  });
+  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.2; ctx.strokeRect(xC + .5, top + .5, cW - 1, bot - top - 1);
+  const ySplit = top + nUp * sh;
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 9px ui-monospace,monospace'; ctx.textAlign = 'left';
+  ctx.fillText(String(nUp), xC + cW + 6, ySplit - 4);
+
+  // ---------- tiles: bulls on top, bears below, size ∝ strength ----------
+  const ups = sorted.filter(s => s[metric] >= 0).sort((a,b) => b[metric] - a[metric]);
+  const dns = sorted.filter(s => s[metric] < 0).sort((a,b) => a[metric] - b[metric]);
+  const share = ups.length && dns.length ? Math.min(.8, Math.max(.2, ups.length / n)) : ups.length ? 1 : 0;
+  const gap = 12, upH = (bot - top - gap) * share, mMax = Math.max(...S.map(s => Math.abs(s[metric])), .01);
+  const wgt = s => 0.35 + Math.sqrt(Math.abs(s[metric]) / mMax);
+  const tUp = treeCols(ups, tilesX, top, tilesW, upH, wgt);
+  const tDn = treeCols(dns, tilesX, top + upH + gap, tilesW, bot - top - upH - gap, wgt);
+  const tileSplit = top + upH + gap/2;
+  // the big white split curve
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.shadowColor = '#fff'; ctx.shadowBlur = 8;
+  ctx.beginPath(); ctx.moveTo(xC + cW, ySplit); ctx.bezierCurveTo(tilesX - 40, ySplit, tilesX - 80, tileSplit, tilesX - 6, tileSplit); ctx.stroke(); ctx.shadowBlur = 0;
+
+  const rank = {}; [...S].sort((a,b) => b.netCr - a.netCr).forEach((s, i) => rank[s.sym] = i + 1);
+  [...tUp, ...tDn].forEach(({s, x, y, w, h}) => {
+    const pos = s[metric] >= 0, col = pos ? UPr : DNr, C = pos ? UP : DN, f = s.sym === focus, dim = focus && !f;
+    // flow curve from slice to tile
+    const ys = slice[s.sym];
+    ctx.strokeStyle = f ? '#fff' : `rgba(${col},${dim ? .07 : .4})`; ctx.lineWidth = f ? 2 : .8;
+    ctx.beginPath(); ctx.moveTo(xC + cW, ys); ctx.bezierCurveTo(tilesX - 60, ys, tilesX - 70, y + h/2, x, y + h/2); ctx.stroke();
+    ctx.globalAlpha = dim ? .35 : 1;
+    // body
+    ctx.fillStyle = `rgba(${col},.06)`; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = f ? '#fff' : `rgba(${col},.85)`; ctx.lineWidth = f ? 1.6 : 1; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
+    // buy/sell bars per 15 minutes
+    const head = 28, bh = h - head - 4;
+    if (bh > 6 && s.bars?.length) {
+      let rows = s.bars; const per = Math.ceil(rows.length / Math.max(1, Math.floor(bh / 3)));
+      if (per > 1) { const agg = []; rows.forEach((r, i) => { const k = Math.floor(i/per); agg[k] ??= [0,0]; agg[k][0] += r[0]; agg[k][1] += r[1]; }); rows = agg; }
+      const rh = bh / rows.length, mx = Math.max(...rows.map(r => r[0] + r[1]), .01), bw = w - 8;
+      rows.forEach(([b, sl], i) => {
+        const ry = y + head + i*rh, L = (b + sl) / mx * bw;
+        ctx.fillStyle = `rgba(${UPr},.75)`; ctx.fillRect(x + 4, ry, L * b / (b + sl || 1), Math.max(1, rh - 1));
+        ctx.fillStyle = `rgba(${DNr},.75)`; ctx.fillRect(x + 4 + L * b / (b + sl || 1), ry, L * sl / (b + sl || 1), Math.max(1, rh - 1));
+      });
+    }
+    // labels
+    ctx.textAlign = 'left'; ctx.font = `bold ${w > 120 ? 12 : 10}px ui-monospace,monospace`; ctx.fillStyle = '#f2f6fa';
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w - 22, h); ctx.clip(); ctx.fillText(s.sym, x + 5, y + 13); ctx.restore();
+    ctx.font = '10px ui-monospace,monospace'; ctx.fillStyle = s.chgPct >= 0 ? UP : DN;
+    if (h > 22) { ctx.fillStyle = s.netCr >= 0 ? UP : DN; ctx.fillText((BUY ? `net ${sgn(s.netCr)} Cr` : sgn(s.chgPct) + '%'), x + 5, y + 24);
+      if (w > 150) { ctx.fillStyle = s.chgPct >= 0 ? UP : DN; ctx.textAlign = 'right'; ctx.fillText(BUY ? sgn(s.chgPct) + '%' : `net ${sgn(s.netCr)} Cr`, x + w - 24, y + 24); ctx.textAlign = 'left'; } }
+    // rank badge (1 = most bought)
+    ctx.fillStyle = `rgba(${col},.85)`; ctx.fillRect(x + w - 19, y + 3, 16, 11);
+    ctx.fillStyle = '#031'; ctx.font = 'bold 8px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.fillText(rank[s.sym], x + w - 11, y + 11.5);
+    ctx.globalAlpha = 1;
+    hits.push({s, x, y, w, h});
+  });
+}
+
+cv.addEventListener('mousemove', e => {
+  const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  const h = hits.find(b => mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h);
+  const ns = h ? h.s.sym : null;
+  if (ns !== hover) { hover = ns; draw(); }
+  if (h) {
+    const s = h.s, tot = s.buyCr + s.sellCr || 1;
+    tip.innerHTML = `<b>${s.name}</b> <span style="color:var(--dim)">${s.sym} · ${s.sector}</span><br>
+      ₹${fmt(s.price)} <span class="${s.chgPct>=0?'up':'dn'}">${sgn(s.chgPct)}%</span><br>
+      Est. buy ₹${fmt(s.buyCr)} Cr · sell ₹${fmt(s.sellCr)} Cr<br>
+      Net <b class="${s.netCr>=0?'up':'dn'}">${sgn(s.netCr)} Cr</b> · buy share ${(s.buyCr/tot*100).toFixed(0)}%`;
+    tip.style.display = 'block';
+    tip.style.left = Math.min(mx + 14, cv.clientWidth - 230) + 'px'; tip.style.top = (my + 14) + 'px';
+  } else tip.style.display = 'none';
+});
+cv.addEventListener('mouseleave', () => { hover = null; tip.style.display = 'none'; draw(); });
+cv.addEventListener('click', () => { pinned = hover && pinned !== hover ? hover : null; draw(); });
+document.getElementById('q').addEventListener('input', draw);
+document.getElementById('tileMetric').addEventListener('change', draw);
+addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); document.getElementById('q').focus(); } });
+addEventListener('resize', draw);
+document.getElementById('csv').onclick = () => {
+  const cols = ['sym','name','sector','price','prevClose','chgPct','buyCr','sellCr','netCr','buyVol','sellVol'];
+  const rows = [...DATA.stocks].sort((a,b) => b.netCr - a.netCr).map(s => cols.map(c => JSON.stringify(s[c])).join(','));
+  const blob = new Blob([cols.join(',') + '\n' + rows.join('\n')], {type:'text/csv'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'sensex_flow_' + new Date(DATA.updated*1000).toISOString().slice(0,16).replace(/[:T]/g,'-') + '.csv'; a.click();
+};
+load(); setInterval(() => { if (!DATA || DATA.mode === 'live') load(); }, 30000);
+</script>
+</body>
+</html>
