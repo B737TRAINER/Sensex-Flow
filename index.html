@@ -15,6 +15,12 @@
 <meta name="description" content="Live map of which of the 218 NSE F&amp;O stocks are being bought and sold today, from 1-minute candles.">
 <style>
   :root { --bg:#030405; --panel:#0a0d11; --line:#1a222c; --txt:#d7e0ea; --dim:#66727f; --up:#39ff8f; --dn:#ff4d6a; }
+  :root { color-scheme: dark; --pill-warn:#ffcf5a; --pill-warn-b:#5a4a1a; --tab-on:#e8eef5; --tab-on-txt:#030405; --cmp:#b9c4cf; --row-hover:#0f1620; --row-line:#121922; --tag-y:#ffcf5a; --tag-o:#ffa35a; }
+  @media (prefers-color-scheme: light) { :root:not([data-theme=dark]) {
+    color-scheme: light; --bg:#ffffff; --panel:#f5f7f9; --line:#d9dfe5; --txt:#10161c; --dim:#66717c; --up:#0b9a52; --dn:#d42a48;
+    --pill-warn:#8a5d00; --pill-warn-b:#e5c77a; --tab-on:#10161c; --tab-on-txt:#ffffff; --cmp:#3c4650; --row-hover:#eef2f5; --row-line:#e6eaee; --tag-y:#8a5d00; --tag-o:#b04a00; } }
+  :root[data-theme=light] { color-scheme: light; --bg:#ffffff; --panel:#f5f7f9; --line:#d9dfe5; --txt:#10161c; --dim:#66717c; --up:#0b9a52; --dn:#d42a48;
+    --pill-warn:#8a5d00; --pill-warn-b:#e5c77a; --tab-on:#10161c; --tab-on-txt:#ffffff; --cmp:#3c4650; --row-hover:#eef2f5; --row-line:#e6eaee; --tag-y:#8a5d00; --tag-o:#b04a00; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--txt); font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
   body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
@@ -26,34 +32,35 @@
   .card { overflow-x:auto; }
   .tabs { display:flex; gap:6px; padding:0 14px 8px; flex-wrap:wrap; }
   .tabs button { padding:7px 14px; border-radius:16px; }
-  .tabs button[aria-pressed=true] { background:#e8eef5; color:#030405; border-color:#e8eef5; font-weight:bold; }
-  #cmp { padding:0 14px 8px; color:#b9c4cf; font-size:12px; line-height:1.6; }
-  #cmp b { color:#fff; }
+  .tabs button[aria-pressed=true] { background:var(--tab-on); color:var(--tab-on-txt); border-color:var(--tab-on); font-weight:bold; }
+  #cmp { padding:0 14px 8px; color:var(--cmp); font-size:12px; line-height:1.6; }
+  #cmp b { color:var(--txt); }
   .tag { display:inline-block; padding:1px 6px; border-radius:3px; font-size:11px; border:1px solid; }
   .tag.bb { color:var(--up); border-color:#1d5a3a; } .tag.ss { color:var(--dn); border-color:#5a1d2a; }
-  .tag.sb { color:#ffcf5a; border-color:#5a4a1a; } .tag.bs { color:#ffa35a; border-color:#5a3a1a; }
+  .tag.sb { color:var(--tag-y); border-color:var(--pill-warn-b); } .tag.bs { color:var(--tag-o); border-color:var(--pill-warn-b); }
+  .pill:empty { display:none; }
   .search { display:flex; align-items:center; gap:8px; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:5px 10px; width:270px; }
   .search input { background:none; border:0; color:var(--txt); font:inherit; outline:none; flex:1; }
   .search kbd { color:var(--dim); border:1px solid var(--line); border-radius:3px; padding:0 4px; font-size:10px; }
   .idx b { font-size:15px; }
   .pill { padding:2px 8px; border:1px solid var(--line); border-radius:4px; color:var(--dim); font-size:11px; }
-  .pill.demo { color:#ffcf5a; border-color:#5a4a1a; }
+  .pill.demo { color:var(--pill-warn); border-color:var(--pill-warn-b); }
   .up { color:var(--up); } .dn { color:var(--dn); }
   .spacer { flex:1; }
   select, button { background:var(--panel); color:var(--txt); border:1px solid var(--line); border-radius:5px; padding:5px 9px; font:inherit; cursor:pointer; }
   button:hover, select:hover { border-color:#3a4a5c; }
   #wrap { position:relative; }
   canvas { display:block; width:100%; height:max(720px, calc(100vh - 50px)); }
-  #tip { position:absolute; pointer-events:none; background:#0b1118f2; border:1px solid #2a3644; padding:8px 10px; border-radius:6px; display:none; min-width:200px; z-index:5; }
+  #tip { position:absolute; pointer-events:none; background:var(--panel); border:1px solid var(--line); box-shadow:0 4px 18px rgba(0,0,0,.25); padding:8px 10px; border-radius:6px; display:none; min-width:200px; z-index:5; }
   .tables { display:grid; grid-template-columns:1fr 1fr; gap:16px; padding:16px; }
   @media (max-width:1000px) { .tables { grid-template-columns:1fr; } }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; }
   .card h2 { font-size:13px; margin:0 0 8px; letter-spacing:.06em; }
   table { width:100%; border-collapse:collapse; }
-  th, td { padding:5px 6px; text-align:right; border-bottom:1px solid #121922; white-space:nowrap; }
+  th, td { padding:5px 6px; text-align:right; border-bottom:1px solid var(--row-line); white-space:nowrap; }
   th { color:var(--dim); font-weight:normal; font-size:11px; }
   td:nth-child(2), th:nth-child(2) { text-align:left; }
-  tr:hover td { background:#0f1620; cursor:pointer; }
+  tr:hover td { background:var(--row-hover); cursor:pointer; }
   .bar { display:inline-block; width:70px; height:7px; background:var(--dn); border-radius:2px; overflow:hidden; vertical-align:middle; }
   .bar i { display:block; height:100%; background:var(--up); }
   footer { color:var(--dim); padding:0 16px 20px; font-size:11px; }
@@ -72,6 +79,7 @@
     <option value="netCr">Split: being bought vs being sold</option>
     <option value="chgPct">Split: price up vs price down</option>
   </select>
+  <select id="theme" title="Appearance"><option value="auto">◐ Auto</option><option value="light">☀ Light</option><option value="dark">☾ Dark</option></select>
   <button id="csv">⬇ Download CSV</button>
 </header>
 
@@ -98,7 +106,24 @@
 <script>
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), tip = document.getElementById('tip');
 let DATA = null, hits = [], hover = null, pinned = null;
-const UP = '#39ff8f', DN = '#ff4d6a', UPr = '57,255,143', DNr = '255,77,106', BLUE = 'rgba(110,120,255,.75)';
+// ---------- theme: Auto (follows the phone) / Light / Dark ----------
+const PALETTES = {
+  dark:  {UP:'#39ff8f', DN:'#ff4d6a', UPr:'57,255,143', DNr:'255,77,106', BLUE:'rgba(110,120,255,.75)', bg:'#030405', strip:'#2a3440',
+          label:'#8a97a5', axis:'#56626e', ink:'#eef3f8', dots:'#0e141b', hi:'#ffffff', zero:'rgba(200,255,220,.9)', frame:'rgba(255,255,255,.85)',
+          col:'#080b0f', dim:'#6b7784', badge:'#031a0d', note:'#ffcf5a', glow:1, meta:'#030405'},
+  light: {UP:'#0b9a52', DN:'#d42a48', UPr:'11,154,82', DNr:'212,42,72', BLUE:'rgba(70,80,220,.7)', bg:'#ffffff', strip:'#c9d1da',
+          label:'#5b6672', axis:'#8a949e', ink:'#10161c', dots:'#e9edf1', hi:'#10161c', zero:'rgba(16,22,28,.85)', frame:'rgba(16,22,28,.7)',
+          col:'#f3f5f7', dim:'#7a8590', badge:'#ffffff', note:'#9a6b00', glow:0, meta:'#ffffff'},
+};
+let THEME = 'auto', C = PALETTES.dark, UP = C.UP, DN = C.DN, UPr = C.UPr, DNr = C.DNr, BLUE = C.BLUE;
+const mq = matchMedia('(prefers-color-scheme: light)');
+function applyTheme() {
+  const mode = THEME === 'auto' ? (mq.matches ? 'light' : 'dark') : THEME;
+  C = PALETTES[mode]; ({UP, DN, UPr, DNr, BLUE} = C);
+  if (THEME === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = THEME;
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.content = C.meta);
+  if (typeof DATA !== 'undefined' && DATA) draw(); else if (typeof drawLoading === 'function') drawLoading();
+}
 const fmt = (n, d=2) => n.toLocaleString('en-IN', {minimumFractionDigits:d, maximumFractionDigits:d});
 const sgn = n => (n > 0 ? '+' : '') + fmt(n);
 const ist = (t, o={}) => new Date(t*1000).toLocaleTimeString('en-IN', {hour:'2-digit', minute:'2-digit', hour12:false, timeZone:'Asia/Kolkata', ...o});
@@ -153,7 +178,7 @@ async function snapshot() {
   let done = 0; const pill = document.getElementById('mode');
   const stocks = (await pool(UNIVERSE, 6, async row => {
     for (let attempt = 0; attempt < 3; attempt++) {
-      try { const c = await chart('NSE_EQ|' + row[1]); session = c.session; if (!DATA) pill.textContent = `loading ${++done}/${UNIVERSE.length}…`; const a = analyse(row, c); a.past = c.past; return a; }
+      try { const c = await chart('NSE_EQ|' + row[1]); session = c.session; if (!DATA) { pill.textContent = `loading ${++done}/${UNIVERSE.length}…`; drawLoading(`Loading ${done} of ${UNIVERSE.length} stocks…`); } const a = analyse(row, c); a.past = c.past; return a; }
       catch (e) {
         if (/429/.test(e.message) && attempt < 2) { await new Promise(r => setTimeout(r, 3000 * (attempt + 1))); continue; }   // rate-limited: wait, retry
         errors.push(row[0] + ': ' + e.message); return null;
@@ -303,7 +328,7 @@ function treeCols(items, x, y, w, h, weight) {
 }
 
 function glowText(t, x, y, col, font) {
-  ctx.font = font; ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 8; ctx.fillText(t, x, y); ctx.shadowBlur = 0;
+  ctx.font = font; ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = (8) * C.glow; ctx.fillText(t, x, y); ctx.shadowBlur = 0;
 }
 
 function draw() {
@@ -312,7 +337,7 @@ function draw() {
   cv.style.height = M ? (60*16 + 116) + 'px' : '';
   const dpr = devicePixelRatio || 1, H = cv.clientHeight;
   cv.width = W*dpr; cv.height = H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
-  ctx.fillStyle = '#030405'; ctx.fillRect(0,0,W,H); hits = [];
+  ctx.fillStyle = C.bg; ctx.fillRect(0,0,W,H); hits = [];
   const ALL = V().stocks, q = document.getElementById('q').value.trim().toUpperCase(), PER = VIEW !== 'today';
   const fmtT = t => PER ? new Date(t*1000).toLocaleDateString('en-IN', {day:'2-digit', month:'short', timeZone:'Asia/Kolkata'}) : ist(t);
   const metric = document.getElementById('tileMetric').value;
@@ -354,7 +379,7 @@ function draw() {
   const secs = Object.entries(sec).map(([k,v]) => [k, v.reduce((a,b)=>a+b,0)/(BUY ? 1 : v.length)]).sort((a,b) => b[1]-a[1]);
   const unit = v => BUY ? `${sgn(v)} Cr` : `${sgn(v)}%`;
   const sx0 = M ? xL : xL - 180, sy = M ? 58 : 44, sMax = Math.max(...S.map(s => Math.abs(s[metric])), .01);
-  ctx.strokeStyle = '#2a3440'; ctx.setLineDash([2,3]); ctx.beginPath(); ctx.moveTo(sx0, sy); ctx.lineTo(xR, sy); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = C.strip; ctx.setLineDash([2,3]); ctx.beginPath(); ctx.moveTo(sx0, sy); ctx.lineTo(xR, sy); ctx.stroke(); ctx.setLineDash([]);
   const asc = [...byM].reverse(), sw = (xR - sx0) / ALL.length;
   asc.forEach((s, i) => {
     const x = sx0 + i*sw, hgt = Math.sign(s[metric]) * Math.sqrt(Math.abs(s[metric]) / sMax) * 16, col = bull(s) ? UPr : DNr;
@@ -369,21 +394,21 @@ function draw() {
   else { ctx.textAlign = 'right'; glowText(`↗ ${bs[0].toUpperCase()} ${unit(bs[1])}`, xR, 20, UP, 'bold 11px ui-monospace,monospace'); }
   // bullish / bearish counters above the column
   const cx = M ? W - 6 : xC; ctx.textAlign = M ? 'right' : 'left';
-  ctx.font = '9px ui-monospace,monospace'; ctx.fillStyle = '#8a97a5'; ctx.fillText(BUY ? '▲ BEING BOUGHT' : '▲ PRICE UP', cx, 16);
+  ctx.font = '9px ui-monospace,monospace'; ctx.fillStyle = C.label; ctx.fillText(BUY ? '▲ BEING BOUGHT' : '▲ PRICE UP', cx, 16);
   glowText(String(nUpAll), cx, 38, UP, 'bold 22px ui-monospace,monospace');
-  ctx.font = '9px ui-monospace,monospace'; ctx.fillStyle = '#8a97a5'; ctx.fillText(BUY ? '▼ BEING SOLD' : '▼ PRICE DOWN', cx, 52);
+  ctx.font = '9px ui-monospace,monospace'; ctx.fillStyle = C.label; ctx.fillText(BUY ? '▼ BEING SOLD' : '▼ PRICE DOWN', cx, 52);
   glowText(String(nDnAll), cx, 74, DN, 'bold 22px ui-monospace,monospace'); ctx.textAlign = 'left';
 
   // ---------- left axis: green above zero, red below ----------
-  ctx.fillStyle = UP; ctx.shadowColor = UP; ctx.shadowBlur = 6; ctx.fillRect(xAx, top, 3, y0 - top);
+  ctx.fillStyle = UP; ctx.shadowColor = UP; ctx.shadowBlur = (6) * C.glow; ctx.fillRect(xAx, top, 3, y0 - top);
   ctx.fillStyle = DN; ctx.shadowColor = DN; ctx.fillRect(xAx, y0, 3, bot - y0); ctx.shadowBlur = 0;
-  ctx.font = '9px ui-monospace,monospace'; ctx.textAlign = 'left'; ctx.fillStyle = '#56626e';
+  ctx.font = '9px ui-monospace,monospace'; ctx.textAlign = 'left'; ctx.fillStyle = C.axis;
   const step = (hi - lo) > 6 ? 1 : (hi - lo) > 3 ? 0.5 : 0.25;
   const ticks = BUY ? [0,10,25,50,100,250,500,1000,2500,5000].flatMap(v => v ? [v, -v] : [0]).filter(v => tf(v) >= lo && tf(v) <= hi)
                     : Array.from({length: Math.floor((hi - lo)/step) + 1}, (_, i) => Math.ceil(lo/step)*step + i*step);
   let lastY = -99; const kept = ticks.sort((a, b) => Y(a) - Y(b)).filter(p => { const ok = Y(p) - lastY >= 12; if (ok) lastY = Y(p); return ok; });   // no overlapping tick labels
   kept.forEach(p => { ctx.fillText((p>0?'+':'') + (+p.toFixed(2)), xAx + 7, Y(p) + 3); ctx.fillRect(xAx + 3, Y(p), 3, 1); });
-  ctx.fillStyle = '#8a97a5'; ctx.fillText(BUY ? 'RUNNING NET BUYING, ₹ CR (√ SCALE)' : 'PRICE CHANGE, %', xL, top - 8);
+  ctx.fillStyle = C.label; ctx.fillText(BUY ? 'RUNNING NET BUYING, ₹ CR (√ SCALE)' : 'PRICE CHANGE, %', xL, top - 8);
 
   // ---------- sector labels at their real level, blue guide lines into the river (wide screens) ----------
   const lab = M ? [] : secs.map(([name, avg]) => ({name, avg, y: Y(avg)}));
@@ -394,17 +419,17 @@ function draw() {
   if (lab.length && lab[lab.length-1].y > bot - 4) { const d = lab[lab.length-1].y - bot + 4; lab.forEach(l => l.y -= d); }
   lab.forEach(({name, avg, y}) => {
     const col = avg >= 0 ? UP : DN, ry = Y(avg);
-    ctx.strokeStyle = BLUE; ctx.lineWidth = 1.2; ctx.shadowColor = BLUE; ctx.shadowBlur = 6;
+    ctx.strokeStyle = BLUE; ctx.lineWidth = 1.2; ctx.shadowColor = BLUE; ctx.shadowBlur = (6) * C.glow;
     ctx.beginPath(); ctx.moveTo(xL - 4, y + 4); ctx.lineTo(xL + 4, ry);
     ctx.lineTo(xL + (xR - xL) * (0.25 + 0.35 * Math.min(1, Math.abs(tf(avg)) / Math.max(hi, -lo))), ry); ctx.stroke(); ctx.shadowBlur = 0;
-    ctx.font = 'bold 10px ui-monospace,monospace'; ctx.textAlign = 'left'; ctx.fillStyle = '#e8eef5';
+    ctx.font = 'bold 10px ui-monospace,monospace'; ctx.textAlign = 'left'; ctx.fillStyle = C.ink;
     ctx.fillText(name.toUpperCase(), 70, y);
     ctx.textAlign = 'right'; ctx.fillStyle = col; ctx.fillText(unit(avg), xL - 8, y);
     ctx.fillStyle = col; ctx.fillRect(70, y + 3, xL - 78, 1.5);
   });
 
   // ---------- the river ----------
-  ctx.fillStyle = '#0e141b';                                                       // dot matrix
+  ctx.fillStyle = C.dots;                                                       // dot matrix
   for (let x = xL; x <= xR; x += 10) for (let y = top; y <= bot; y += 10) ctx.fillRect(x, y, 1, 1);
   // dotted level rows at each stock's current %
   ctx.setLineDash([1, 3]); ctx.lineWidth = 1;
@@ -420,28 +445,28 @@ function draw() {
   ctx.lineJoin = 'round';
   [...S].sort((a,b) => (a.sym === focus) - (b.sym === focus)).forEach(s => {
     const f = s.sym === focus, dim = focus && !f, col = bull(s) ? UPr : DNr;
-    ctx.strokeStyle = f ? '#fff' : `rgba(${col},${dim ? .15 : .7})`;
-    ctx.lineWidth = f ? 2.4 : 1; ctx.shadowColor = `rgb(${col})`; ctx.shadowBlur = dim ? 0 : f ? 14 : 5;
+    ctx.strokeStyle = f ? C.hi : `rgba(${col},${dim ? .15 : .7})`;
+    ctx.lineWidth = f ? 2.4 : 1; ctx.shadowColor = `rgb(${col})`; ctx.shadowBlur = (dim ? 0 : f ? 14 : 5) * C.glow;
     ctx.beginPath(); ctx.moveTo(xL, y0); PTS[s.sym].forEach(([t,p]) => ctx.lineTo(X(t), Y(p))); ctx.stroke();
   });
   ctx.shadowBlur = 0;
   // zero line + origin + now line
-  ctx.strokeStyle = 'rgba(200,255,220,.9)'; ctx.lineWidth = 1.5; ctx.shadowColor = UP; ctx.shadowBlur = 10;
+  ctx.strokeStyle = C.zero; ctx.lineWidth = 1.5; ctx.shadowColor = UP; ctx.shadowBlur = (10) * C.glow;
   ctx.beginPath(); ctx.moveTo(xL, y0); ctx.lineTo(xC + cW, y0); ctx.stroke();
-  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(xL, y0, 4, 0, 7); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(xNow, top - 6); ctx.lineTo(xNow, bot); ctx.stroke();
+  ctx.fillStyle = C.hi; ctx.beginPath(); ctx.arc(xL, y0, 4, 0, 7); ctx.fill();
+  ctx.strokeStyle = C.frame; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(xNow, top - 6); ctx.lineTo(xNow, bot); ctx.stroke();
   ctx.shadowBlur = 0;
-  ctx.font = 'bold 9px ui-monospace,monospace'; ctx.textAlign = 'right'; ctx.fillStyle = '#fff'; ctx.fillText(String(n), xNow - 4, y0 - 4);
+  ctx.font = 'bold 9px ui-monospace,monospace'; ctx.textAlign = 'right'; ctx.fillStyle = C.hi; ctx.fillText(String(n), xNow - 4, y0 - 4);
   // time axis
-  ctx.font = '9px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#56626e';
+  ctx.font = '9px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.fillStyle = C.axis;
   ctx.fillText(fmtT(tMin), xL, H - 12);
   if (PER) { const k = M ? 2 : 4; for (let j = 1; j < k; j++) { const t = tMin + (tNow - tMin) * j / k; ctx.fillText(fmtT(t), X(t), H - 12); } }
   else for (let t = tMin + 2700; t < tNow - (M ? 3600 : 1500); t += (M ? 7200 : 3600)) ctx.fillText(ist(t), X(t), H - 12);   // phone: every 2 h
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 9px ui-monospace,monospace'; ctx.fillText(fmtT(tNow), xNow, H - 12);
+  ctx.fillStyle = C.hi; ctx.font = 'bold 9px ui-monospace,monospace'; ctx.fillText(fmtT(tNow), xNow, H - 12);
 
   // ---------- the column: one slice per stock, best on top ----------
   const sh = (bot - top) / n, mag = Math.max(...S.map(s => Math.abs(s[metric])), .01);
-  ctx.fillStyle = '#080b0f'; ctx.fillRect(xC, top, cW, bot - top);
+  ctx.fillStyle = C.col; ctx.fillRect(xC, top, cW, bot - top);
   const slice = {};
   sorted.forEach((s, i) => {
     const y = top + i*sh, col = bull(s) ? UPr : DNr, f = s.sym === focus, dim = focus && !f;
@@ -449,24 +474,24 @@ function draw() {
     ctx.fillStyle = `rgba(${col},${(0.18 + 0.7 * Math.sqrt(Math.abs(s[metric])/mag)) * (dim ? .4 : 1)})`; ctx.fillRect(xC, y + .5, cW, sh - 1);
     ctx.fillStyle = `rgba(${col},.9)`; ctx.fillRect(xC, y + sh/2 - .5, cW * Math.sqrt(Math.abs(s[metric])/mag), 1);
     // connector from the stock's line end into its slice
-    ctx.strokeStyle = f ? '#fff' : `rgba(${col},${dim ? .1 : .45})`; ctx.lineWidth = f ? 1.6 : .7;
+    ctx.strokeStyle = f ? C.hi : `rgba(${col},${dim ? .1 : .45})`; ctx.lineWidth = f ? 1.6 : .7;
     ctx.beginPath(); ctx.moveTo(xNow, Y(last(s))); ctx.bezierCurveTo(xNow + 8, Y(last(s)), xC - 6, y + sh/2, xC, y + sh/2); ctx.stroke();
     hits.push({s, x: xC, y, w: M ? W - xC : cW, h: sh});
     if (M) {                                           // phone: rank, name and net beside each slice
       const r = i < nUp ? i + 1 : n - i, ty = y + sh/2 + 3.5;
       ctx.globalAlpha = dim ? .35 : 1; ctx.textAlign = 'left';
-      ctx.font = '9px ui-monospace,monospace'; ctx.fillStyle = '#6b7784'; ctx.fillText(String(r).padStart(2), xC + cW + 4, ty);
-      ctx.font = `bold 11px ui-monospace,monospace`; ctx.fillStyle = f ? '#fff' : '#e9eff5'; ctx.fillText(s.sym.slice(0, 10), xC + cW + 20, ty);
+      ctx.font = '9px ui-monospace,monospace'; ctx.fillStyle = C.dim; ctx.fillText(String(r).padStart(2), xC + cW + 4, ty);
+      ctx.font = `bold 11px ui-monospace,monospace`; ctx.fillStyle = f ? C.hi : C.ink; ctx.fillText(s.sym.slice(0, 10), xC + cW + 20, ty);
       ctx.textAlign = 'right'; ctx.font = '10px ui-monospace,monospace'; ctx.fillStyle = `rgb(${col})`;
       ctx.fillText((BUY ? sgn(s.netCr).replace(/\.\d+$/, '') : sgn(s.chgPct) + '%') + arrow(s), W - 4, ty);
       if (PER) { ctx.fillStyle = s.today >= 0 ? UP : DN; ctx.beginPath(); ctx.arc(xC + cW - 6, ty - 3.5, 3, 0, 7); ctx.fill(); }   // today's side
       ctx.globalAlpha = 1;
     }
   });
-  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.2; ctx.strokeRect(xC + .5, top + .5, cW - 1, bot - top - 1);
+  ctx.strokeStyle = C.frame; ctx.lineWidth = 1.2; ctx.strokeRect(xC + .5, top + .5, cW - 1, bot - top - 1);
   const ySplit = top + nUp * sh;
-  if (M) { ctx.fillStyle = '#fff'; ctx.fillRect(xC, ySplit - 1, W - xC, 2); return; }   // phone: no tiles, the list is the tiles
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 9px ui-monospace,monospace'; ctx.textAlign = 'left';
+  if (M) { ctx.fillStyle = C.hi; ctx.fillRect(xC, ySplit - 1, W - xC, 2); return; }   // phone: no tiles, the list is the tiles
+  ctx.fillStyle = C.hi; ctx.font = 'bold 9px ui-monospace,monospace'; ctx.textAlign = 'left';
   ctx.fillText(String(nUp), xC + cW + 6, ySplit - 4);
 
   // ---------- tiles: bulls on top, bears below, size ∝ strength ----------
@@ -479,7 +504,7 @@ function draw() {
   const tDn = treeCols(dns, tilesX, top + upH + gap, tilesW, bot - top - upH - gap, wgt);
   const tileSplit = top + upH + gap/2;
   // the big white split curve
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.shadowColor = '#fff'; ctx.shadowBlur = 8;
+  ctx.strokeStyle = C.hi; ctx.lineWidth = 2; ctx.shadowColor = C.hi; ctx.shadowBlur = (8) * C.glow;
   ctx.beginPath(); ctx.moveTo(xC + cW, ySplit); ctx.bezierCurveTo(tilesX - 40, ySplit, tilesX - 80, tileSplit, tilesX - 6, tileSplit); ctx.stroke(); ctx.shadowBlur = 0;
 
   const rank = {}; const byNet = [...S].sort((a,b) => b.netCr - a.netCr);
@@ -488,12 +513,12 @@ function draw() {
     const pos = s[metric] >= 0, col = pos ? UPr : DNr, C = pos ? UP : DN, f = s.sym === focus, dim = focus && !f;
     // flow curve from slice to tile
     const ys = slice[s.sym];
-    ctx.strokeStyle = f ? '#fff' : `rgba(${col},${dim ? .07 : .4})`; ctx.lineWidth = f ? 2 : .8;
+    ctx.strokeStyle = f ? C.hi : `rgba(${col},${dim ? .07 : .4})`; ctx.lineWidth = f ? 2 : .8;
     ctx.beginPath(); ctx.moveTo(xC + cW, ys); ctx.bezierCurveTo(tilesX - 60, ys, tilesX - 70, y + h/2, x, y + h/2); ctx.stroke();
     ctx.globalAlpha = dim ? .35 : 1;
     // body
     ctx.fillStyle = `rgba(${col},.06)`; ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = f ? '#fff' : `rgba(${col},.85)`; ctx.lineWidth = f ? 1.6 : 1; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
+    ctx.strokeStyle = f ? C.hi : `rgba(${col},.85)`; ctx.lineWidth = f ? 1.6 : 1; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
     // buy/sell bars per 15 minutes
     const head = h > 40 ? 28 : h, bh = h - head - 4;
     if (bh > 6 && s.bars?.length) {
@@ -507,7 +532,7 @@ function draw() {
       });
     }
     // labels
-    ctx.textAlign = 'left'; ctx.font = `bold ${w > 120 && h > 30 ? 12 : 10}px ui-monospace,monospace`; ctx.fillStyle = '#f2f6fa';
+    ctx.textAlign = 'left'; ctx.font = `bold ${w > 120 && h > 30 ? 12 : 10}px ui-monospace,monospace`; ctx.fillStyle = C.ink;
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, w - 22, h); ctx.clip(); ctx.fillText(s.sym, x + 5, y + 13); ctx.restore();
     ctx.font = '10px ui-monospace,monospace'; ctx.fillStyle = s.chgPct >= 0 ? UP : DN;
     if (h <= 22) { ctx.textAlign = 'right'; ctx.fillStyle = s.netCr >= 0 ? UP : DN; ctx.fillText(BUY ? sgn(s.netCr) : sgn(s.chgPct) + '%', x + w - 24, y + 13); ctx.textAlign = 'left'; }
@@ -515,7 +540,7 @@ function draw() {
       if (w > 150) { ctx.fillStyle = s.chgPct >= 0 ? UP : DN; ctx.textAlign = 'right'; ctx.fillText(BUY ? sgn(s.chgPct) + '%' : `net ${sgn(s.netCr)} Cr`, x + w - 24, y + 24); ctx.textAlign = 'left'; } }
     // rank badge (1 = most bought)
     ctx.fillStyle = `rgba(${col},.85)`; ctx.fillRect(x + w - 19, y + 3, 16, 11);
-    ctx.fillStyle = '#031'; ctx.font = 'bold 8px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.fillText(rank[s.sym], x + w - 11, y + 11.5);
+    ctx.fillStyle = C.badge; ctx.font = 'bold 8px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.fillText(rank[s.sym], x + w - 11, y + 11.5);
     ctx.globalAlpha = 1;
     hits.push({s, x, y, w, h});
   });
@@ -551,6 +576,17 @@ document.getElementById('csv').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
   a.download = 'fno_flow_' + VIEW + '_' + new Date(DATA.updated*1000).toISOString().slice(0,16).replace(/[:T]/g,'-') + '.csv'; a.click();
 };
+function drawLoading(msg) {                          // something to look at while 218 stocks load
+  const W = cv.clientWidth, H = cv.clientHeight, dpr = devicePixelRatio || 1;
+  cv.width = W*dpr; cv.height = H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); ctx.fillStyle = C.bg; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle = C.label; ctx.font = '14px ui-monospace,monospace'; ctx.textAlign = 'center';
+  ctx.fillText(msg || 'Loading candles from Upstox…', W/2, 160);
+}
+try { THEME = localStorage.getItem('fno-theme') || 'auto'; } catch (e) {}
+const themeSel = document.getElementById('theme'); themeSel.value = THEME;
+themeSel.onchange = () => { THEME = themeSel.value; try { localStorage.setItem('fno-theme', THEME); } catch (e) {} applyTheme(); };
+mq.addEventListener('change', () => { if (THEME === 'auto') applyTheme(); });
+applyTheme();
 load();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
