@@ -25,6 +25,8 @@ It opens full screen, updates every minute while the market is open (09:15–15:
 - **Settings**: split the chart by buying/selling or price up/down, Automatic / Light / Dark (remembered), and Export spreadsheet (uses the iPhone share sheet, so it works in the home-screen app).
 - The last data loaded is kept on the device, so the app opens with numbers straight away (marked "Saved data from …") while fresh data loads. Offline and Upstox errors show a message with Retry.
 
+**Sectors · money flow:** a card under the chart with every sector as a bar (its net buying or selling for the selected range) and moving dots: green dots flow into sectors being bought right now, red dots flow out of sectors being sold right now (last few minutes; last 5 sessions on 1M/6M/1Y). ▲/▼ counts show how many of the sector's stocks were bought or sold. Tap a sector to search its stocks.
+
 ## USA market
 Switch **India / USA** under the title. For the US, pick **S&P 500, Nasdaq-100, S&P 100 or Dow 30**; each is compared with its own index (S&P 500, Nasdaq-100, S&P 100, Dow Jones). Values are in $ million and times in New York time (market 9:30–16:00 ET). Links: `#us`, `#us-1m`, `#us-6m`, `#us-1y`.
 

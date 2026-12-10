@@ -150,6 +150,11 @@ button.li:active, a.li:active { background:var(--fill); }
 .btn.plain { background:var(--fill); color:var(--accent); }
 
 /* chart */
+.sec-card { background:var(--chart); border-radius:16px; border:.5px solid var(--sep); padding:12px 0 4px; margin-top:16px; }
+.sec-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding:0 16px 6px; flex-wrap:wrap; }
+.sec-head h2 { margin:0; }
+.sec-wrap { position:relative; }
+#sc { display:block; width:100%; cursor:pointer; }
 .chart-card { background:var(--chart); border-radius:16px; position:relative; overflow:hidden; border:.5px solid var(--sep); }
 canvas { display:block; width:100%; height:max(720px, calc(100vh - 200px)); transition:opacity .22s ease; }
 #fx { position:absolute; left:0; top:0; pointer-events:none; height:auto; transition:none; }
@@ -359,6 +364,12 @@ footer b { color:var(--text); font-weight:600; }
         <p class="fx-note" id="fxNote"><span class="up">● flowing in</span> = being bought right now · <span class="dn">● flowing out</span> = being sold right now <span id="fxWin">(last few minutes)</span>. More and faster dots = more money.</p>
       </section>
 
+      <section class="sec-card" id="secCard" hidden>
+        <div class="sec-head"><h2 class="t-head" id="secH">Sectors · money flow</h2><span class="t-cap" id="secSub"></span></div>
+        <div class="sec-wrap"><canvas id="sc" role="img" aria-label="Sectors"></canvas></div>
+        <p class="fx-note"><span class="up">● flowing in</span> = sector being bought right now · <span class="dn">● flowing out</span> = being sold right now <span id="secWin">(last few minutes)</span>. Bar = net for the range. Tap a sector to see its stocks.</p>
+      </section>
+
       <div class="phone-lists" id="phoneLists"></div>
 
     </div>
@@ -476,7 +487,7 @@ function applyTheme() {
   if (THEME === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = THEME;
   document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.content = C.meta);
   document.querySelectorAll('#optTheme .opt').forEach(o => o.setAttribute('aria-checked', o.dataset.v === THEME));
-  if (DATA) draw();
+  if (DATA) draw(); if (SEC.length) secDraw(0);
   if (!$('sheetTV').hidden && typeof liveDraw === 'function') liveDraw();
 }
 const fmt = (n, d=2) => n.toLocaleString(MKT === 'us' ? 'en-US' : 'en-IN', {minimumFractionDigits:d, maximumFractionDigits:d});
@@ -948,12 +959,12 @@ function searchResults() {
   el.innerHTML = '<ul class="list" id="resList">' + m.slice(0, 8).map(s => liRow(s, s.netCr >= 0 ? by.indexOf(s) : by.length - 1 - by.indexOf(s))).join('') + '</ul>' +
     (m.length > 8 ? `<div class="t-cap" style="padding:6px 16px">${m.length - 8} more — keep typing</div>` : '');
 }
-$('q').addEventListener('input', () => { searchResults(); draw(); });
+$('q').addEventListener('input', () => { searchResults(); draw(); if (SEC.length) secDraw(0); });
 $('q').addEventListener('keydown', e => {
   if (e.key === 'Enter') { const f = $('results').querySelector('[data-s]'); if (f) { select(f.dataset.s, f); if (layoutKind() === 'phone') closeSheet('sheetSearch'); } }
   if (e.key === 'Escape') { $('q').value = ''; searchResults(); draw(); $('q').blur(); }
 });
-$('qClear').onclick = () => { $('q').value = ''; searchResults(); draw(); $('q').focus(); };
+$('qClear').onclick = () => { $('q').value = ''; searchResults(); draw(); if (SEC.length) secDraw(0); $('q').focus(); };
 $('results').addEventListener('click', e => { const r = e.target.closest('[data-s]'); if (!r) return;
   const sym = r.dataset.s;
   if (layoutKind() === 'phone') { closeSheet('sheetSearch', true); setTimeout(() => select(sym), REDUCE.matches ? 0 : 280); }
@@ -961,7 +972,7 @@ $('results').addEventListener('click', e => { const r = e.target.closest('[data-
 
 function refreshView() {
   if (!DATA) return;
-  summary(); tables(); phoneLists(); searchResults(); if (layoutKind() === 'tablet') sideDetail();
+  summary(); sectors(); tables(); phoneLists(); searchResults(); if (layoutKind() === 'tablet') sideDetail();
   if (pinned && layoutKind() === 'phone' && !$('sheetDetail').hidden) $('detailBody').innerHTML = detailHTML(pinned);
   draw();
 }
@@ -1227,13 +1238,14 @@ function bez(p0, p1, p2, p3, n) {
     out.push([u*u*u*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t*t*t*p3[0], u*u*u*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t*t*t*p3[1]]); }
   return out;
 }
+// "right now" = change in running net buying over the last 5 points (≈ 5–10 minutes today, 5 sessions on 1M/6M/1Y)
+function recentFlow(s) { const f = s.flow || []; let e = f.length - 1; while (e > 0 && f[e] === f[e-1]) e--;   // skip the quiet tail after the close
+  return e > 0 ? f[e] - f[Math.max(0, e - 5)] : 0; }
 function setFX(S, FXP, focus, W, H) {
   const dpr = devicePixelRatio || 1;
   fx.style.width = W + 'px'; fx.style.height = H + 'px'; fx.width = W * dpr; fx.height = H * dpr; fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   // "right now" = change in running net buying over the last 5 points (≈ 5–10 minutes today, 5 sessions on 1M/6M/1Y)
-  const recent = s => { const f = s.flow || []; let e = f.length - 1; while (e > 0 && f[e] === f[e-1]) e--;   // skip the quiet tail after the close
-    return e > 0 ? f[e] - f[Math.max(0, e - 5)] : 0; };
-  const R = S.map(s => [s, recent(s)]), mx = Math.max(...R.map(([, v]) => Math.abs(v)), 1e-9);
+  const R = S.map(s => [s, recentFlow(s)]), mx = Math.max(...R.map(([, v]) => Math.abs(v)), 1e-9);
   FX = R.filter(([s, v]) => FXP[s.sym] && Math.abs(v) > 1e-6).map(([s, v], i) => {
     const pts = FXP[s.sym], seg = [0]; for (let k = 1; k < pts.length; k++) seg.push(seg[k-1] + Math.hypot(pts[k][0] - pts[k-1][0], pts[k][1] - pts[k-1][1]));
     const k = Math.sqrt(Math.abs(v) / mx);                                  // 0..1 strength
@@ -1271,6 +1283,84 @@ function fxFrame(now) {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && FX.length && !fxRun) { fxRun = true; fxLast = performance.now(); requestAnimationFrame(fxFrame); } });
 REDUCE.addEventListener?.('change', () => { if (!REDUCE.matches && FX.length && !fxRun) { fxRun = true; fxLast = performance.now(); requestAnimationFrame(fxFrame); } });
+
+// ---------- sectors: each sector is a wire from the market bus; dots flow in (bought now) or out (sold now) ----------
+const sc = $('sc'), sctx = sc.getContext('2d');
+let SEC = [], secRun = false, secLast = 0, secVis = true;
+function sectors() {
+  const st = V()?.stocks; if (!st?.length) { $('secCard').hidden = true; return; }
+  const by = {};
+  st.forEach(s => { const g = by[s.sector] ||= {name: s.sector, net: 0, now: 0, b: 0, s: 0, n: 0};
+    g.net += s.netCr; g.now += recentFlow(s); g.n++; s.netCr >= 0 ? g.b++ : g.s++; });
+  SEC = Object.values(by).sort((a, b) => b.net - a.net);
+  $('secCard').hidden = false;
+  $('secH').textContent = `${MKT === 'in' ? 'NSE F&O sectors' : 'Sectors'} · money flow`;
+  $('secSub').textContent = `${SEC.filter(g => g.net >= 0).length} bought · ${SEC.filter(g => g.net < 0).length} sold · ${viewLbl()}`;
+  $('secWin').textContent = VIEW === 'today' ? '(last few minutes)' : '(last 5 sessions)';
+  const top = (a, n) => a.slice(0, n).map(g => `${g.name} ${netTxt(g.net)}`).join(', ');
+  sc.setAttribute('aria-label', `Sector money flow, ${viewLbl()}. Most bought: ${top(SEC, 3)}. Most sold: ${top([...SEC].reverse(), 3)}.`);
+  secLayout(); if (!secRun) { secRun = true; secLast = performance.now(); requestAnimationFrame(secFrame); }
+}
+function secLayout() {
+  const W = sc.parentElement.clientWidth; if (!W) return;
+  const rowH = Math.round(30 * FS), H = SEC.length * rowH + 8, dpr = devicePixelRatio || 1;
+  sc.style.height = H + 'px'; sc.width = W * dpr; sc.height = H * dpr;
+  sctx.font = font(12, 600); const nameW = Math.min(W * .3, Math.max(...SEC.map(g => sctx.measureText(g.name).width)) + 28);
+  sctx.font = font(12, 600); const valW = Math.max(...SEC.map(g => sctx.measureText(netTxt(g.net)).width)) + (W < 600 ? 14 : 70);
+  const x0 = nameW, x1 = W - valW - 12, mx = Math.max(...SEC.map(g => Math.abs(g.net)), 1e-9), mn = Math.max(...SEC.map(g => Math.abs(g.now)), 1e-9);
+  SEC.forEach((g, i) => { g.y = 4 + i * rowH + rowH / 2; g.x0 = x0; g.len = Math.max(14, (x1 - x0) * Math.sqrt(Math.abs(g.net) / mx));
+    const k = Math.sqrt(Math.abs(g.now) / mn); g.k = k; g.dir = g.now > 0 ? 1 : g.now < 0 ? -1 : 0; g.dots = g.dir ? 1 + Math.round(k * 5) : 0;
+    g.speed = 30 + 120 * k; g.phase ??= (i * 0.37) % 1; });
+  SEC.W = W; SEC.H = H; SEC.rowH = rowH; SEC.valX = W - 12; secDraw(0);
+}
+function secDraw(dt) {
+  const dpr = devicePixelRatio || 1, W = SEC.W, H = SEC.H; if (!W) return;
+  sctx.setTransform(dpr, 0, 0, dpr, 0, 0); sctx.clearRect(0, 0, W, H);
+  const q = $('q')?.value.trim().toUpperCase();
+  // market bus
+  sctx.strokeStyle = C.axis; sctx.lineWidth = 2; sctx.beginPath(); sctx.moveTo(SEC[0].x0, 6); sctx.lineTo(SEC[0].x0, H - 6); sctx.stroke();
+  SEC.forEach(g => {
+    const up = g.net >= 0, col = up ? UPr : DNr, sel = q && g.name === q, dim = q && !sel;
+    // name
+    sctx.font = font(12, sel ? 700 : 600); sctx.textAlign = 'right'; sctx.textBaseline = 'middle'; sctx.fillStyle = dim ? C.dim : C.label;
+    sctx.fillText(g.name, g.x0 - 10, g.y);
+    // wire = net bar
+    sctx.fillStyle = `rgba(${col},${dim ? .12 : .28})`; sctx.fillRect(g.x0, g.y - 6, g.len, 12);
+    sctx.strokeStyle = `rgba(${col},${dim ? .3 : .9})`; sctx.lineWidth = 1.5; sctx.beginPath(); sctx.moveTo(g.x0, g.y); sctx.lineTo(g.x0 + g.len, g.y); sctx.stroke();
+    sctx.fillStyle = `rgb(${col})`; sctx.beginPath(); sctx.arc(g.x0 + g.len, g.y, 3.2, 0, 7); sctx.fill();
+    // value + counts
+    sctx.textAlign = 'right'; sctx.font = font(12, 600); sctx.fillStyle = dim ? C.dim : up ? UP : DN;
+    const v = netTxt(g.net); sctx.fillText(v, SEC.valX, g.y);
+    if (SEC.W >= 600) { const vw = sctx.measureText(v).width; sctx.font = font(10.5); sctx.fillStyle = C.dim; sctx.fillText(`▲${g.b} ▼${g.s}`, SEC.valX - vw - 10, g.y); }
+    // current: dots along the wire, into the sector (buying now) or back to the bus (selling now)
+    if (!g.dots || REDUCE.matches) return;
+    g.phase = (g.phase + dt * g.speed / Math.max(g.len, 20)) % 1;
+    const dc = g.dir > 0 ? UPr : DNr, a = dim ? .15 : .95;
+    for (let i = 0; i < g.dots; i++) {
+      let u = (g.phase + i / g.dots) % 1; if (g.dir < 0) u = 1 - u;
+      const x = g.x0 + u * g.len, tx = x - g.dir * 9;
+      sctx.strokeStyle = `rgba(${dc},${a * .6})`; sctx.lineWidth = 1.6; sctx.beginPath(); sctx.moveTo(Math.max(g.x0, Math.min(g.x0 + g.len, tx)), g.y); sctx.lineTo(x, g.y); sctx.stroke();
+      sctx.fillStyle = C.glow ? `rgba(255,255,255,${a})` : `rgba(${dc},${a})`; sctx.shadowColor = `rgb(${dc})`; sctx.shadowBlur = C.glow ? 8 : 0;
+      sctx.beginPath(); sctx.arc(x, g.y, 2.1, 0, 7); sctx.fill(); sctx.shadowBlur = 0;
+    }
+  });
+}
+function secFrame(now) {
+  const dt = Math.min(.1, (now - secLast) / 1000); secLast = now;
+  if (REDUCE.matches || document.hidden || !secVis || $('secCard').hidden || !SEC.length) { secRun = false; secDraw(0); return; }
+  secDraw(dt); requestAnimationFrame(secFrame);
+}
+const secWake = () => { if (!secRun && SEC.length) { secRun = true; secLast = performance.now(); requestAnimationFrame(secFrame); } };
+if ('IntersectionObserver' in window) new IntersectionObserver(e => { secVis = e[0].isIntersecting; if (secVis) secWake(); }).observe($('secCard'));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) secWake(); });
+REDUCE.addEventListener?.('change', secWake);
+addEventListener('resize', () => { if (SEC.length) secLayout(); });
+sc.addEventListener('click', e => {
+  const r = sc.getBoundingClientRect(), y = e.clientY - r.top, g = SEC.find(g => Math.abs(g.y - y) <= SEC.rowH / 2); if (!g) return;
+  const same = $('q').value.trim().toUpperCase() === g.name;
+  $('q').value = same ? '' : g.name; searchResults(); draw(); secDraw(0);
+  if (!same) { if (layoutKind() === 'phone') openSheet('sheetSearch'); else $('chartCard').scrollIntoView({behavior: REDUCE.matches ? 'auto' : 'smooth', block: 'start'}); }
+});
 
 // ---------- hover card (mouse) ----------
 let tipAt = null;
@@ -1354,7 +1444,7 @@ async function setMarket(m, fromHash, group) {
   GEN++; loading = false; $('progress').classList.remove('on'); $('refresh').classList.remove('spin');
   setMarketVars(); if (!fromHash) writeHash();
   DATA = null; PREV = {}; DELTA = {}; FLASH = new Set(); PCACHE = {}; pinned = null; hover = null; FAIL = null; PROG = 0; SHOWALL = {buy: false, sell: false};
-  $('idxP').textContent = '—'; $('idxC').textContent = ''; $('banner').innerHTML = ''; $('q').value = ''; searchResults();
+  $('idxP').textContent = '—'; $('idxC').textContent = ''; $('secCard').hidden = true; SEC = []; $('banner').innerHTML = ''; $('q').value = ''; searchResults();
   if (openId) closeSheet(openId, true);
   syncMarketUI(); chartState('loading'); updateStatus();
   const gen = GEN, saved = await readLast();
@@ -1638,7 +1728,7 @@ async function pullWatch() {
     if (!list.length || list.join() === WATCH.join()) return;
     const first = !WATCH.length; WATCH = list; localStorage.setItem('fno-watch', JSON.stringify(WATCH));
     if (MKT === 'us' && GROUP === 'W') { GROUP = ''; setMarket('us', true, 'W'); } else syncMarketUI();
-    toast(`Watchlist ${first ? 'added' : 'updated'} from TradingView: ${WATCH.length} US stocks`);
+    if (MKT === 'us') toast(`Watchlist ${first ? 'added' : 'updated'} from TradingView: ${WATCH.length} US stocks`);
   } catch (e) {}
 }
 pullWatch();
