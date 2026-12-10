@@ -28,7 +28,9 @@ It opens full screen, updates every minute while the market is open (09:15–15:
 ## USA market
 Switch **India / USA** under the title. For the US, pick **S&P 500, Nasdaq-100, S&P 100 or Dow 30**; each is compared with its own index (S&P 500, Nasdaq-100, S&P 100, Dow Jones). Values are in $ million and times in New York time (market 9:30–16:00 ET). Links: `#us`, `#us-1m`, `#us-6m`, `#us-1y`.
 
-US candles come from Yahoo Finance, which does not let web pages read them directly, so the app reads them through a small free relay: a Cloudflare Worker whose code is in `us-relay/worker.js`. It fetches up to 45 symbols per request and caches each reply for 30 seconds, so the once-a-minute refresh stays light. Yahoo's 1-minute volumes contain occasional glitches (one minute showing a whole day's shares), so for US data any minute above 10× the stock's median minute that day is capped; the buy/sell formula is the same as for India.
+US candles come from Yahoo Finance, which does not let web pages read them directly, so the app reads them through a small free relay: a Cloudflare Worker whose code is in `us-relay/worker.js`. It fetches up to 45 symbols per request and caches each reply for 30 seconds, so the 30-second refresh stays light. Yahoo's 1-minute volumes contain occasional glitches (one minute showing a whole day's shares), so for US data any minute above 10× the stock's median minute that day is capped; the buy/sell formula is the same as for India.
+
+**TradingView chart (US only):** tap **TradingView chart** under the title, or **Open … TradingView chart** in a stock's details, to open TradingView's free chart widget with candles, timeframes, indicators and drawing tools. It loads only when opened. Prices there come from TradingView and may be 15 minutes delayed; indexes are shown through their index funds (SPY, QQQ, OEF, DIA), because the free widget does not show index or NSE data.
 
 ### Set up the relay (once, free)
 1. Sign in at dash.cloudflare.com → **Workers & Pages** → **Create** → **Create Worker**.

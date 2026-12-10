@@ -242,6 +242,15 @@ tbody tr.sel td { background:var(--flash); }
 .opt { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .opt .check { color:var(--accent); font-weight:700; visibility:hidden; }
 .opt[aria-checked=true] .check { visibility:visible; }
+.tvopen { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:0 14px; border-radius:9px; border:0; background:var(--fill2); color:var(--accent); font:inherit; font-size:.824rem; font-weight:600; cursor:pointer; }
+.tvopen:active { opacity:.6; }
+.tvbtn { display:flex; align-items:center; justify-content:center; gap:6px; width:100%; min-height:44px; margin-top:14px; border-radius:12px; border:0; background:var(--fill2); color:var(--accent); font:inherit; font-weight:600; cursor:pointer; }
+.tvsheet { height:92vh; max-height:92vh; }
+.tvbox { flex:1; min-height:0; margin:4px 8px 0; border-radius:12px; overflow:hidden; background:var(--card); }
+.tvbox .tradingview-widget-container, .tvbox .tradingview-widget-container__widget, .tvbox iframe { width:100% !important; height:100% !important; }
+.tvnote { font-size:.706rem; color:var(--text2); margin:6px 16px 8px; line-height:1.4; }
+.tvnote a { color:var(--accent); }
+@media (min-width:760px) { .sheet.tvsheet { width:min(1200px, 94vw); height:88vh; max-height:88vh; } }
 .note { font-size:.765rem; color:var(--text2); padding:8px 16px 0; line-height:1.45; }
 .sheet-sec { font-size:.765rem; color:var(--text2); text-transform:uppercase; letter-spacing:.03em; padding:18px 16px 6px; }
 
@@ -300,6 +309,7 @@ footer b { color:var(--text); font-weight:600; }
       <div class="seg mseg gseg" role="radiogroup" aria-label="US stock group" id="segGroup" hidden>
         <button role="radio" data-g="S">S&amp;P 500</button><button role="radio" data-g="N">Nasdaq-100</button><button role="radio" data-g="O">S&amp;P 100</button><button role="radio" data-g="D">Dow 30</button>
       </div>
+      <button class="tvopen" id="tvOpen" hidden aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v3M7 17v3M17 4v5M17 15v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="4.5" y="7" width="5" height="10" rx="1" fill="currentColor"/><rect x="14.5" y="9" width="5" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="2"/></svg><span id="tvOpenTxt">TradingView chart</span></button>
     </div>
     <div class="toolbar" id="toolbar">
       <div class="seg" role="radiogroup" aria-label="Time range" id="segTop"></div>
@@ -395,6 +405,12 @@ footer b { color:var(--text); font-weight:600; }
 <section class="sheet" id="sheetDetail" role="dialog" aria-modal="true" aria-labelledby="detH" hidden>
   <div class="sheet-head"><h2 class="t-title" id="detH" tabindex="-1">Stock</h2><button class="done" data-close>Done</button></div>
   <div class="sheet-body" id="detailBody"></div>
+</section>
+
+<section class="sheet tvsheet" id="sheetTV" role="dialog" aria-modal="true" aria-labelledby="tvH" hidden>
+  <div class="sheet-head"><h2 class="t-title" id="tvH" tabindex="-1">Chart</h2><button class="done" data-close>Done</button></div>
+  <div class="tvbox" id="tvBox"></div>
+  <p class="tvnote">Chart by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>. Prices may be delayed 15 minutes. Indexes are shown through their index funds (SPY, QQQ, OEF, DIA). Not investment advice.</p>
 </section>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -832,6 +848,7 @@ function detailHTML(sym) {
     <div class="t-cap" style="margin-top:12px">Buy share ${bs.toFixed(0)}% · sell ${(100 - bs).toFixed(0)}%</div>
     <div class="share" aria-hidden="true"><i style="width:${bs.toFixed(1)}%"></i></div>
     ${per ? `<div style="margin-top:12px"><span class="badge ${pattern(s)}">${PATTERN[pattern(s)]}</span></div>` : ''}
+    ${MKT === 'us' ? `<button class="tvbtn" data-tv="${esc(s.sym)}">Open ${esc(s.sym)} TradingView chart</button>` : ''}
     <p class="t-cap" style="margin:14px 0 0">Estimated from candles, not exchange order data.</p>`;
 }
 const layoutKind = () => innerWidth < 760 ? 'phone' : innerWidth < 1300 ? 'tablet' : 'laptop';
@@ -851,7 +868,7 @@ function sideDetail() {
     : `<div class="detail"><h3 class="t-head" style="font-size:1rem">Details</h3><p class="t-sec" style="margin:6px 0 0">Tap a stock on the chart or in the lists to see its numbers here.</p></div>`;
   $('unpin')?.addEventListener('click', () => { pinned = null; draw(); markSel(); sideDetail(); });
 }
-function markSel() { document.querySelectorAll('tr[data-s]').forEach(r => r.classList.toggle('sel', r.dataset.s === pinned)); }
+function markSel() { tvLabel(); document.querySelectorAll('tr[data-s]').forEach(r => r.classList.toggle('sel', r.dataset.s === pinned)); }
 
 // ---------- search ----------
 function searchResults() {
@@ -1249,7 +1266,7 @@ addEventListener('hashchange', () => { const r = readHash(); if ((r.mkt || 'in')
 function syncMarketUI() {
   document.querySelectorAll('#segMkt button').forEach(b => { const on = b.dataset.m === MKT; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
   document.querySelectorAll('#segGroup button').forEach(b => { const on = b.dataset.g === GROUP; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
-  $('segGroup').hidden = MKT !== 'us'; $('relayBtn').hidden = MKT !== 'us'; $('relayTxt').textContent = relayURL().replace(/^https?:\/\//, '');
+  $('segGroup').hidden = MKT !== 'us'; $('relayBtn').hidden = MKT !== 'us'; $('tvOpen').hidden = MKT !== 'us'; tvLabel(); $('relayTxt').textContent = relayURL().replace(/^https?:\/\//, '');
   $('idxName').textContent = IDX().name;
   $('q').placeholder = `Search ${UNIVERSE.length} stocks`;
   $('progress').setAttribute('aria-valuemax', UNIVERSE.length);
@@ -1284,6 +1301,27 @@ $('segGroup').addEventListener('click', e => { const b = e.target.closest('[data
   }));
 syncSeg();
 
+// ---------- TradingView chart (US market only; loaded only when opened) ----------
+const TV_ETF = {'^GSPC':'AMEX:SPY', '^NDX':'NASDAQ:QQQ', '^OEX':'AMEX:OEF', '^DJI':'AMEX:DIA'};
+const tvSym = sym => TV_ETF[sym] || sym.replace('-', '.');
+function tvLabel() { const t = $('tvOpenTxt'); if (t) t.textContent = pinned && MKT === 'us' ? `${pinned} chart` : 'TradingView chart'; }
+function openTV(sym, from) {
+  if (MKT !== 'us') return;
+  sym = sym || pinned || GROUPS[GROUP][1];
+  const name = TV_ETF[sym] ? `${GROUPS[GROUP][0]} (${TV_ETF[sym].split(':')[1]})` : sym;
+  $('tvH').textContent = name;
+  const box = $('tvBox'); box.innerHTML = '<div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div></div>';
+  const sc = document.createElement('script');
+  sc.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js'; sc.async = true;
+  sc.textContent = JSON.stringify({autosize: true, symbol: tvSym(sym), interval: '1', timezone: 'America/New_York',
+    theme: C === PALETTES.light ? 'light' : 'dark', style: '1', locale: 'en', allow_symbol_change: true,
+    hide_side_toolbar: innerWidth < 760, withdateranges: innerWidth >= 760, calendar: false, support_host: 'https://www.tradingview.com'});
+  box.firstChild.appendChild(sc);
+  openSheet('sheetTV', from);
+}
+$('tvOpen').onclick = e => openTV(null, e.currentTarget);
+document.addEventListener('click', e => { const b = e.target.closest('[data-tv]'); if (b) openTV(b.dataset.tv, b); });
+
 // ---------- bottom sheets (drag down to close) ----------
 let openId = null;
 function openSheet(id, from) {
@@ -1300,7 +1338,8 @@ function closeSheet(id = openId, quiet) {
   $('main').inert = false; $('nav').inert = false; $('bottombar').inert = false;
   setTimeout(() => { if (!s.classList.contains('on')) { s.hidden = true; if (!openId) bd.hidden = true; } }, REDUCE.matches ? 0 : 330);
   if (openId === id) openId = null;
-  if (id === 'sheetDetail' && layoutKind() === 'phone') { pinned = null; draw(); }
+  if (id === 'sheetDetail' && layoutKind() === 'phone' && openId !== 'sheetTV') { pinned = null; draw(); }
+  if (id === 'sheetTV') setTimeout(() => { if (openId !== 'sheetTV') $('tvBox').innerHTML = ''; }, 400);
   if (!quiet && lastFocus?.focus) lastFocus.focus({preventScroll: true});
 }
 $('backdrop').onclick = () => closeSheet();
