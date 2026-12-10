@@ -249,7 +249,8 @@ tbody tr.sel td { background:var(--flash); }
 .tvbox { flex:1; min-height:0; margin:4px 8px 0; border-radius:12px; overflow:hidden; background:var(--card); }
 .tvbox .tradingview-widget-container, .tvbox .tradingview-widget-container__widget, .tvbox iframe { width:100% !important; height:100% !important; }
 .chbar { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:2px 12px 6px; flex-wrap:wrap; }
-.chbar .seg button { min-height:32px; font-size:.824rem; padding:0 14px; }
+.chbar .seg { flex:none; }
+.chbar .seg button { flex:0 0 auto; min-height:32px; font-size:.824rem; padding:0 16px; }
 .tvext { color:var(--accent); font-weight:600; font-size:.882rem; text-decoration:none; padding:6px 4px; }
 #liveBox { display:flex; flex-direction:column; }
 #liveBox[hidden], #tvBox[hidden] { display:none; }
