@@ -287,6 +287,9 @@ tbody tr.sel td { background:var(--flash); }
 .gseg { overflow-x:auto; scrollbar-width:none; max-width:100%; }
 .gseg::-webkit-scrollbar { display:none; }
 .gseg button { flex:0 0 auto; }
+.mbreak { flex-basis:100%; height:0; }
+.wbtn { min-height:36px; padding:0 14px; border-radius:9px; border:0; background:var(--fill); color:var(--text); font:inherit; font-size:.824rem; font-weight:500; cursor:pointer; }
+.wbtn[aria-pressed=true] { background:var(--seg-on); font-weight:600; box-shadow:0 2px 6px rgba(0,0,0,.18); outline:3px solid var(--fill); }
 @media (min-width:760px) { .markets { width:auto; order:3; flex-basis:100%; } }
 footer { color:var(--text2); font-size:.765rem; line-height:1.5; padding:24px 4px 8px; max-width:900px; }
 footer b { color:var(--text); font-weight:600; }
@@ -330,8 +333,10 @@ footer b { color:var(--text); font-weight:600; }
         <button role="radio" data-m="in">🇮🇳 India</button><button role="radio" data-m="us">🇺🇸 USA</button>
       </div>
       <div class="seg mseg gseg" role="radiogroup" aria-label="US stock group" id="segGroup" hidden>
-        <button role="radio" data-g="S">S&amp;P 500</button><button role="radio" data-g="N">Nasdaq-100</button><button role="radio" data-g="O">S&amp;P 100</button><button role="radio" data-g="D">Dow 30</button><button role="radio" data-g="W" id="gWatch" hidden>★ Watchlist</button>
+        <button role="radio" data-g="S">S&amp;P 500</button><button role="radio" data-g="N">Nasdaq-100</button><button role="radio" data-g="O">S&amp;P 100</button><button role="radio" data-g="D">Dow 30</button>
       </div>
+      <div class="mbreak" aria-hidden="true"></div>
+      <button class="wbtn" id="gWatch" aria-pressed="false" hidden>★ Watchlist</button>
       <button class="tvopen" id="tvOpen" aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v3M7 17v3M17 4v5M17 15v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="4.5" y="7" width="5" height="10" rx="1" fill="currentColor"/><rect x="14.5" y="9" width="5" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="2"/></svg><span id="tvOpenTxt">Chart</span></button>
     </div>
     <div class="toolbar" id="toolbar">
@@ -1327,7 +1332,7 @@ function syncMarketUI() {
   document.querySelectorAll('#segGroup button').forEach(b => { const on = b.dataset.g === GROUP; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
   requestAnimationFrame(() => { const g = $('segGroup'), on = g.querySelector('[aria-checked=true]');
     if (on && !g.hidden) g.scrollLeft = Math.max(0, on.offsetLeft + on.offsetWidth - g.clientWidth + 8) > g.scrollLeft || on.offsetLeft < g.scrollLeft ? Math.max(0, on.offsetLeft + on.offsetWidth / 2 - g.clientWidth / 2) : g.scrollLeft; });
-  $('segGroup').hidden = MKT !== 'us'; $('relayBtn').hidden = MKT !== 'us'; $('watchBtn').hidden = MKT !== 'us'; $('gWatch').hidden = !WATCH.length;
+  $('segGroup').hidden = MKT !== 'us'; $('relayBtn').hidden = MKT !== 'us'; $('watchBtn').hidden = MKT !== 'us'; $('gWatch').hidden = MKT !== 'us' || !WATCH.length; $('gWatch').setAttribute('aria-pressed', GROUP === 'W');
   $('watchTxt').textContent = WATCH.length ? `${WATCH.length} US stocks: ${WATCH.slice(0, 6).join(', ')}${WATCH.length > 6 ? '…' : ''} · tap to import or clear` : 'Import the list file from TradingView (Watchlist ⋯ → Export list)'; tvLabel(); $('relayTxt').textContent = relayURL().replace(/^https?:\/\//, '');
   $('idxName').textContent = IDX().name;
   $('q').placeholder = `Search ${UNIVERSE.length} stocks`;
@@ -1355,6 +1360,7 @@ async function setMarket(m, fromHash, group) {
   load();
 }
 $('segMkt').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) setMarket(b.dataset.m); });
+$('gWatch').onclick = () => setMarket('us', false, 'W');
 $('segGroup').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) setMarket('us', false, b.dataset.g); });
 [['segMkt', 'm', () => MKT, v => setMarket(v)], ['segGroup', 'g', () => GROUP, v => setMarket('us', false, v)]].forEach(([id, k, cur, set]) =>
   $(id).addEventListener('keydown', e => {
