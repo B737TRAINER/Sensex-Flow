@@ -123,7 +123,7 @@ function analyse([sym, , name, sector], {prev, candles}) {
     series.push([t, +((c/prev - 1)*100).toFixed(3)]); flow.push(cum/1e7);
   });
   const price = candles.length ? candles[candles.length-1][4] : prev;
-  const thin = a => a.length > 200 ? a.filter((_, i) => i % 2 === 0) : a;
+  const thin = a => a.length > 200 ? a.filter((_, i) => i % 2 === 0 || i === a.length - 1) : a;
   return {sym, name, sector, price, prevClose: prev, chgPct: +((price/prev - 1)*100).toFixed(2),
     buyVol: Math.round(bq), sellVol: Math.round(sq), buyCr: +(bv/1e7).toFixed(2), sellCr: +(sv/1e7).toFixed(2),
     netCr: +((bv - sv)/1e7).toFixed(2), series: thin(series), flow: thin(flow), bars: [...bars].map(b => b || [0,0])};
@@ -205,9 +205,13 @@ function draw() {
   const S = DATA.stocks, n = S.length, q = document.getElementById('q').value.trim().toUpperCase();
   const focus = pinned || hover || (q && S.find(x => x.sym.includes(q) || x.name.toUpperCase().includes(q))?.sym);
   const metric = document.getElementById('tileMetric').value;
-  const last = s => s.series.length ? s.series[s.series.length-1][1] : 0;
-  const bull = s => s[metric] >= 0;                     // green = being bought (or price up)
   const BUY = metric === 'netCr';
+  // bought/sold view: each line is the stock's running net buying (₹ Cr), so it ends exactly where it ranks
+  const pts = s => BUY ? s.series.map(([t], i) => [t, s.flow[i]]) : s.series;
+  const PTS = {}; S.forEach(s => PTS[s.sym] = pts(s));
+  const last = s => { const a = PTS[s.sym]; return a.length ? a[a.length-1][1] : 0; };
+  const bull = s => s[metric] >= 0;                     // green = being bought (or price up)
+  const tf = v => BUY ? Math.sign(v) * Math.sqrt(Math.abs(v)) : v;   // √ scale stops one giant trade flattening the rest
 
   // geometry
   const top = 86, bot = H - 30;
@@ -216,11 +220,11 @@ function draw() {
 
   // scales (asymmetric, like the reference: zero sits wherever the market puts it)
   let tMin = Infinity, tMax = -Infinity, lo = -0.25, hi = 0.25;
-  S.forEach(s => s.series.forEach(([t,p]) => { tMin = Math.min(tMin,t); tMax = Math.max(tMax,t); lo = Math.min(lo,p); hi = Math.max(hi,p); }));
+  S.forEach(s => PTS[s.sym].forEach(([t,p]) => { tMin = Math.min(tMin,t); tMax = Math.max(tMax,t); lo = Math.min(lo,tf(p)); hi = Math.max(hi,tf(p)); }));
   const tNow = tMax; if (tMax - tMin < 1800) tMax = tMin + 1800;   // river ends at the latest candle
   const pad = (hi - lo) * 0.05; lo -= pad; hi += pad;
   const X = t => xL + (t - tMin) / (tMax - tMin) * (xR - xL);
-  const Y = p => top + (hi - p) / (hi - lo) * (bot - top);
+  const Y = p => top + (hi - tf(p)) / (hi - lo) * (bot - top);
   const xNow = X(tNow), y0 = Y(0);
 
   const sorted = [...S].sort((a,b) => b[metric] - a[metric]);
@@ -228,8 +232,9 @@ function draw() {
 
   // ---------- top strip: every stock's move, worst → best, with weakest/strongest sector ----------
   const sec = {};
-  S.forEach(s => (sec[s.sector] ??= []).push(s.chgPct));
-  const secs = Object.entries(sec).map(([k,v]) => [k, v.reduce((a,b)=>a+b,0)/v.length]).sort((a,b) => b[1]-a[1]);
+  S.forEach(s => (sec[s.sector] ??= []).push(BUY ? s.netCr : s.chgPct));
+  const secs = Object.entries(sec).map(([k,v]) => [k, v.reduce((a,b)=>a+b,0)/(BUY ? 1 : v.length)]).sort((a,b) => b[1]-a[1]);
+  const unit = v => BUY ? `${sgn(v)} Cr` : `${sgn(v)}%`;
   const sy = 44, sMax = Math.max(...S.map(s => Math.abs(s[metric])), .01);
   ctx.strokeStyle = '#2a3440'; ctx.setLineDash([2,3]); ctx.beginPath(); ctx.moveTo(xL - 180, sy); ctx.lineTo(xR, sy); ctx.stroke(); ctx.setLineDash([]);
   const asc = [...sorted].reverse(), sw = (xR - (xL - 180)) / n;
@@ -241,8 +246,8 @@ function draw() {
   });
   ctx.textAlign = 'left';
   const ws = secs[secs.length-1], bs = secs[0];
-  glowText(`${ws[0].toUpperCase()} ${sgn(ws[1])}% ↘`, xL - 180, 20, DN, 'bold 11px ui-monospace,monospace');
-  ctx.textAlign = 'right'; glowText(`↗ ${bs[0].toUpperCase()} ${sgn(bs[1])}%`, xR, 20, UP, 'bold 11px ui-monospace,monospace');
+  glowText(`${ws[0].toUpperCase()} ${unit(ws[1])} ↘`, xL - 180, 20, DN, 'bold 11px ui-monospace,monospace');
+  ctx.textAlign = 'right'; glowText(`↗ ${bs[0].toUpperCase()} ${unit(bs[1])}`, xR, 20, UP, 'bold 11px ui-monospace,monospace');
   // bullish / bearish counters above the column
   ctx.textAlign = 'left';
   ctx.font = '9px ui-monospace,monospace'; ctx.fillStyle = '#8a97a5'; ctx.fillText(BUY ? '▲ BEING BOUGHT' : '▲ PRICE UP', xC, 16);
@@ -255,10 +260,10 @@ function draw() {
   ctx.fillStyle = DN; ctx.shadowColor = DN; ctx.fillRect(xAx, y0, 3, bot - y0); ctx.shadowBlur = 0;
   ctx.font = '9px ui-monospace,monospace'; ctx.textAlign = 'left'; ctx.fillStyle = '#56626e';
   const step = (hi - lo) > 6 ? 1 : (hi - lo) > 3 ? 0.5 : 0.25;
-  for (let p = Math.ceil(lo/step)*step; p <= hi; p += step) {
-    ctx.fillText((p>0?'+':'') + (+p.toFixed(2)), xAx + 7, Y(p) + 3);
-    ctx.fillRect(xAx + 3, Y(p), 3, 1);
-  }
+  const ticks = BUY ? [0,10,25,50,100,250,500,1000,2500,5000].flatMap(v => v ? [v, -v] : [0]).filter(v => tf(v) >= lo && tf(v) <= hi)
+                    : Array.from({length: Math.floor((hi - lo)/step) + 1}, (_, i) => Math.ceil(lo/step)*step + i*step);
+  ticks.forEach(p => { ctx.fillText((p>0?'+':'') + (+p.toFixed(2)), xAx + 7, Y(p) + 3); ctx.fillRect(xAx + 3, Y(p), 3, 1); });
+  ctx.fillStyle = '#8a97a5'; ctx.fillText(BUY ? 'RUNNING NET BUYING, ₹ CR (√ SCALE)' : 'PRICE CHANGE, %', xL, top - 8);
 
   // ---------- sector labels at their real level, blue guide lines into the river ----------
   const lab = secs.map(([name, avg]) => ({name, avg, y: Y(avg)}));
@@ -269,10 +274,10 @@ function draw() {
     const col = avg >= 0 ? UP : DN, ry = Y(avg);
     ctx.strokeStyle = BLUE; ctx.lineWidth = 1.2; ctx.shadowColor = BLUE; ctx.shadowBlur = 6;
     ctx.beginPath(); ctx.moveTo(xL - 4, y + 4); ctx.lineTo(xL + 4, ry);
-    ctx.lineTo(xL + (xR - xL) * (0.25 + 0.35 * Math.min(1, Math.abs(avg) / Math.max(hi, -lo))), ry); ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.lineTo(xL + (xR - xL) * (0.25 + 0.35 * Math.min(1, Math.abs(tf(avg)) / Math.max(hi, -lo))), ry); ctx.stroke(); ctx.shadowBlur = 0;
     ctx.font = 'bold 10px ui-monospace,monospace'; ctx.textAlign = 'left'; ctx.fillStyle = '#e8eef5';
     ctx.fillText(name.toUpperCase(), 70, y);
-    ctx.textAlign = 'right'; ctx.fillStyle = col; ctx.fillText(sgn(avg) + '%', xL - 8, y);
+    ctx.textAlign = 'right'; ctx.fillStyle = col; ctx.fillText(unit(avg), xL - 8, y);
     ctx.fillStyle = col; ctx.fillRect(70, y + 3, xL - 78, 1.5);
   });
 
@@ -287,7 +292,7 @@ function draw() {
   S.forEach(s => {
     if (!s.series.length) return;
     ctx.fillStyle = `rgba(${bull(s) ? UPr : DNr},.045)`;
-    ctx.beginPath(); ctx.moveTo(xL, y0); s.series.forEach(([t,p]) => ctx.lineTo(X(t), Y(p))); ctx.lineTo(X(s.series[s.series.length-1][0]), y0); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(xL, y0); PTS[s.sym].forEach(([t,p]) => ctx.lineTo(X(t), Y(p))); ctx.lineTo(X(PTS[s.sym][PTS[s.sym].length-1][0]), y0); ctx.fill();
   });
   // lines (focused one last)
   ctx.lineJoin = 'round';
@@ -295,7 +300,7 @@ function draw() {
     const f = s.sym === focus, dim = focus && !f, col = bull(s) ? UPr : DNr;
     ctx.strokeStyle = f ? '#fff' : `rgba(${col},${dim ? .15 : .7})`;
     ctx.lineWidth = f ? 2.4 : 1; ctx.shadowColor = `rgb(${col})`; ctx.shadowBlur = dim ? 0 : f ? 14 : 5;
-    ctx.beginPath(); ctx.moveTo(xL, y0); s.series.forEach(([t,p]) => ctx.lineTo(X(t), Y(p))); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(xL, y0); PTS[s.sym].forEach(([t,p]) => ctx.lineTo(X(t), Y(p))); ctx.stroke();
   });
   ctx.shadowBlur = 0;
   // zero line + origin + now line
