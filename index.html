@@ -953,8 +953,14 @@ function draw() {
     ctx.fillStyle = g; ctx.fillRect(x + Math.min(1, sw/4), Math.min(sy, sy - hgt), Math.max(1, sw - Math.min(2, sw/2)), Math.abs(hgt) + 1);
   });
   const ws = secs[secs.length-1], bs = secs[0];
-  ctx.textAlign = 'left'; glowText(`▼ ${ws[0]} ${unit(ws[1])}`, sx0, 20, DN, font(12, 600));
-  ctx.textAlign = 'right'; glowText(`▲ ${bs[0]} ${unit(bs[1])}`, M ? W - 10 : xR, 20, UP, font(12, 600));
+  // weakest sector on the left, strongest on the right; shortened (then smaller) when they would touch
+  const xRt = M ? W - 10 : xR, room = xRt - sx0 - 16;
+  let tW = `▼ ${ws[0]} ${unit(ws[1])}`, tB = `▲ ${bs[0]} ${unit(bs[1])}`, fz = 12;
+  const wid = () => { ctx.font = font(fz, 600); return ctx.measureText(tW).width + ctx.measureText(tB).width; };
+  if (wid() > room) { const u = v => BUY ? `${crShort(v)} ${CU()}` : `${sgn(v)}%`; tW = `▼ ${ws[0]} ${u(ws[1])}`; tB = `▲ ${bs[0]} ${u(bs[1])}`; }
+  while (wid() > room && fz > 9) fz -= .5;
+  ctx.textAlign = 'left'; glowText(tW, sx0, 20, DN, font(fz, 600));
+  ctx.textAlign = 'right'; glowText(tB, xRt, 20, UP, font(fz, 600));
 
   // ---------- left axis: green above zero, red below ----------
   ctx.fillStyle = UP; ctx.shadowColor = UP; ctx.shadowBlur = 4 * C.glow; ctx.fillRect(xAx, top, 3, Math.max(0, y0 - top));
@@ -1160,7 +1166,7 @@ function buildSeg(el, short) {
   });
 }
 buildSeg($('segTop'), false); buildSeg($('segBottom'), true);
-function syncSeg() { document.querySelectorAll('.seg button').forEach(b => { const on = b.dataset.v === VIEW; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; }); }
+function syncSeg() { document.querySelectorAll('.seg button[data-v]').forEach(b => { const on = b.dataset.v === VIEW; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; }); }
 function setView(v) {
   if (v === VIEW) return;
   VIEW = v; writeHash();
