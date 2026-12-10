@@ -152,6 +152,9 @@ button.li:active, a.li:active { background:var(--fill); }
 /* chart */
 .chart-card { background:var(--chart); border-radius:16px; position:relative; overflow:hidden; border:.5px solid var(--sep); }
 canvas { display:block; width:100%; height:max(720px, calc(100vh - 200px)); transition:opacity .22s ease; }
+#fx { position:absolute; left:0; top:0; pointer-events:none; height:auto; transition:none; }
+.fx-note { margin:0; padding:8px 16px 12px; font-size:.765rem; color:var(--text2); }
+@media (prefers-reduced-motion: reduce) { .fx-note { display:none; } }
 canvas.fade { opacity:0; transition:none; }
 #tip { position:absolute; pointer-events:none; background:var(--card); box-shadow:var(--shadow); padding:10px 12px; border-radius:12px; display:none; min-width:220px; z-index:5; font-size:.882rem; line-height:1.45; }
 .state { display:grid; place-items:center; text-align:center; gap:10px; padding:64px 24px; min-height:320px; }
@@ -313,7 +316,9 @@ footer b { color:var(--text); font-weight:600; }
       <section class="chart-card" id="chartCard">
         <canvas id="cv" role="img" aria-label="Chart loading"></canvas>
         <div id="tip" role="tooltip"></div>
+        <canvas id="fx" aria-hidden="true"></canvas>
         <div class="state" id="chartState" hidden></div>
+        <p class="fx-note" id="fxNote"><span class="up">● flowing in</span> = being bought right now · <span class="dn">● flowing out</span> = being sold right now <span id="fxWin">(last few minutes)</span>. More and faster dots = more money.</p>
       </section>
 
       <div class="phone-lists" id="phoneLists"></div>
@@ -652,8 +657,8 @@ const banner = (cls, title, body, retry) => `<div class="banner ${cls}" role="st
 // chart placeholder: loading with progress, or an error with Retry (only when there is nothing to show yet)
 function chartState(kind) {
   const el = $('chartState'), N = UNIVERSE.length;
-  if (!kind) { el.hidden = true; cv.hidden = false; return; }
-  cv.hidden = true; el.hidden = false;
+  if (!kind) { el.hidden = true; cv.hidden = false; $('fx').hidden = false; $('fxNote').hidden = false; return; }
+  cv.hidden = true; el.hidden = false; $('fx').hidden = true; $('fxNote').hidden = true;
   if (kind === 'loading') {
     const html = `<svg aria-hidden="true"><use href="#i-chart"/></svg><h3>Loading ${PROG} of ${N}</h3>
       <div class="pbar" aria-hidden="true"><i style="width:${PROG / N * 100}%"></i></div>
@@ -1037,7 +1042,7 @@ function draw() {
   // ---------- the column: one slice per stock, best on top ----------
   const sh = (bot - top) / n, mag = Math.max(...S.map(s => Math.abs(s[metric])), .01);
   ctx.fillStyle = C.col; ctx.fillRect(xC, top, cW, bot - top);
-  const slice = {};
+  const slice = {}, FXP = {};
   sorted.forEach((s, i) => {
     const y = top + i*sh, col = bull(s) ? UPr : DNr, f = s.sym === focus, dim = focus && !f;
     slice[s.sym] = y + sh/2;
@@ -1046,6 +1051,11 @@ function draw() {
     ctx.strokeStyle = f ? C.hi : `rgba(${col},${dim ? .1 : .4})`; ctx.lineWidth = f ? 1.6 : .7;
     ctx.beginPath(); ctx.moveTo(xNow, Y(last(s))); ctx.bezierCurveTo(xNow + 8, Y(last(s)), xC - 6, y + sh/2, xC, y + sh/2); ctx.stroke();
     hits.push({s, x: M ? xC - 4 : xC, y, w: M ? W - xC + 4 : cW, h: sh});
+    { const yl = Y(last(s)), ys = y + sh/2, tFrom = tMin + (tNow - tMin) * (M ? .55 : .7);   // path for the moving "current":
+      let tail = PTS[s.sym].filter(([t]) => t >= tFrom).map(([t, p]) => [X(t), Y(p)]);           // along the stock's own line,
+      if (tail.length > 24) { const k = Math.ceil(tail.length / 24); tail = tail.filter((_, j) => j % k === 0 || j === tail.length - 1); }
+      FXP[s.sym] = [...tail, ...bez([xNow, yl], [xNow + 8, yl], [xC - 6, ys], [xC, ys], 18).slice(tail.length ? 1 : 0),   // into its slice
+                    ...(M ? [[xC + cW + 6, ys]] : [[xC + cW, ys]])]; }
     if (M) {                                           // list layout: rank, name and net beside each slice
       const r = i < nUp ? i + 1 : n - i, ty = y + sh/2 + 4.5 * FS, nx = xC + cW + 8;
       if (f) { ctx.fillStyle = `rgba(${col},.16)`; ctx.fillRect(xC + cW + 2, y + 1, W - xC - cW - 4, sh - 2); }
@@ -1065,7 +1075,7 @@ function draw() {
   });
   ctx.strokeStyle = C.frame; ctx.lineWidth = 1; ctx.strokeRect(xC + .5, top + .5, cW - 1, bot - top - 1);
   const ySplit = top + nUp * sh;
-  if (M) { ctx.fillStyle = C.hi; ctx.fillRect(xC, ySplit - 1, W - xC, 2); drawTip(); return; }   // list layout: no tiles, the list is the tiles
+  if (M) { ctx.fillStyle = C.hi; ctx.fillRect(xC, ySplit - 1, W - xC, 2); setFX(S, FXP, focus, W, H); drawTip(); return; }   // list layout: no tiles, the list is the tiles
   ctx.fillStyle = C.hi; ctx.font = font(11, 600); ctx.textAlign = 'left';
   ctx.fillText(String(nUp), xC + cW + 6, ySplit - 5);
 
@@ -1090,6 +1100,7 @@ function draw() {
     const ys = slice[s.sym];
     ctx.strokeStyle = f ? C.hi : `rgba(${col},${dim ? .07 : .35})`; ctx.lineWidth = f ? 2 : .8;
     ctx.beginPath(); ctx.moveTo(xC + cW, ys); ctx.bezierCurveTo(tilesX - 60, ys, tilesX - 70, y + h/2, x, y + h/2); ctx.stroke();
+    if (FXP[s.sym]) FXP[s.sym].push(...bez([xC + cW, ys], [tilesX - 60, ys], [tilesX - 70, y + h/2], [x, y + h/2], 22).slice(1));
     ctx.globalAlpha = dim ? .35 : 1;
     // body
     ctx.fillStyle = `rgba(${col},${C.glow ? .08 : .06})`; ctx.fillRect(x, y, w, h);
@@ -1119,8 +1130,63 @@ function draw() {
     ctx.globalAlpha = 1;
     hits.push({s, x, y, w, h});
   });
+  setFX(S, FXP, focus, W, H);
   drawTip();
 }
+
+// ---------- moving "current": dots flow into a stock being bought now, out of one being sold now ----------
+const fx = $('fx'), fctx = fx.getContext('2d');
+let FX = [], fxRun = false, fxLast = 0;
+function bez(p0, p1, p2, p3, n) {
+  const out = [];
+  for (let i = 0; i <= n; i++) { const t = i / n, u = 1 - t;
+    out.push([u*u*u*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t*t*t*p3[0], u*u*u*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t*t*t*p3[1]]); }
+  return out;
+}
+function setFX(S, FXP, focus, W, H) {
+  const dpr = devicePixelRatio || 1;
+  fx.style.width = W + 'px'; fx.style.height = H + 'px'; fx.width = W * dpr; fx.height = H * dpr; fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // "right now" = change in running net buying over the last 5 points (≈ 5–10 minutes today, 5 sessions on 1M/6M/1Y)
+  const recent = s => { const f = s.flow || []; let e = f.length - 1; while (e > 0 && f[e] === f[e-1]) e--;   // skip the quiet tail after the close
+    return e > 0 ? f[e] - f[Math.max(0, e - 5)] : 0; };
+  const R = S.map(s => [s, recent(s)]), mx = Math.max(...R.map(([, v]) => Math.abs(v)), 1e-9);
+  FX = R.filter(([s, v]) => FXP[s.sym] && Math.abs(v) > 1e-6).map(([s, v], i) => {
+    const pts = FXP[s.sym], seg = [0]; for (let k = 1; k < pts.length; k++) seg.push(seg[k-1] + Math.hypot(pts[k][0] - pts[k-1][0], pts[k][1] - pts[k-1][1]));
+    const k = Math.sqrt(Math.abs(v) / mx);                                  // 0..1 strength
+    return {pts, seg, len: seg[seg.length - 1], dir: v > 0 ? 1 : -1, col: v > 0 ? UPr : DNr,
+            n: 1 + Math.round(k * 5), speed: 40 + 140 * k, phase: (i * 37) % 100 / 100, dim: focus && focus !== s.sym, hi: focus === s.sym};
+  });
+  $('fxWin').textContent = VIEW === 'today' ? '(last few minutes)' : '(last 5 sessions)';
+  if (!fxRun) { fxRun = true; fxLast = performance.now(); requestAnimationFrame(fxFrame); }
+}
+function at(p, d) {                                   // point at distance d along a path
+  let k = 1; while (k < p.seg.length - 1 && p.seg[k] < d) k++;
+  const a = p.pts[k-1], b = p.pts[k], t = (d - p.seg[k-1]) / ((p.seg[k] - p.seg[k-1]) || 1);
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+function fxFrame(now) {
+  const dt = Math.min(.1, (now - fxLast) / 1000); fxLast = now;
+  fctx.clearRect(0, 0, fx.width, fx.height);
+  if (REDUCE.matches || document.hidden || cv.hidden || !FX.length) { fxRun = false; return; }
+  const glow = C.glow;
+  FX.forEach(p => {
+    p.phase = (p.phase + dt * p.speed / Math.max(p.len, 1)) % 1;
+    const a = p.dim ? .12 : p.hi ? 1 : .85;
+    for (let i = 0; i < p.n; i++) {
+      let u = (p.phase + i / p.n) % 1; if (p.dir < 0) u = 1 - u;       // selling flows back out of the stock
+      const d = u * p.len, [x, y] = at(p, d), [tx, ty] = at(p, Math.max(0, Math.min(p.len, d - p.dir * 10)));
+      fctx.strokeStyle = `rgba(${p.col},${a * .55})`; fctx.lineWidth = p.hi ? 2.2 : 1.4;
+      fctx.beginPath(); fctx.moveTo(tx, ty); fctx.lineTo(x, y); fctx.stroke();       // short spark trail
+      fctx.fillStyle = glow ? `rgba(255,255,255,${a})` : `rgba(${p.col},${a})`;
+      fctx.shadowColor = `rgb(${p.col})`; fctx.shadowBlur = glow ? 8 : 0;
+      fctx.beginPath(); fctx.arc(x, y, p.hi ? 2.6 : 1.9, 0, 7); fctx.fill();
+    }
+  });
+  fctx.shadowBlur = 0;
+  requestAnimationFrame(fxFrame);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && FX.length && !fxRun) { fxRun = true; fxLast = performance.now(); requestAnimationFrame(fxFrame); } });
+REDUCE.addEventListener?.('change', () => { if (!REDUCE.matches && FX.length && !fxRun) { fxRun = true; fxLast = performance.now(); requestAnimationFrame(fxFrame); } });
 
 // ---------- hover card (mouse) ----------
 let tipAt = null;
