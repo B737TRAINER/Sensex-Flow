@@ -248,6 +248,19 @@ tbody tr.sel td { background:var(--flash); }
 .tvsheet { height:92vh; max-height:92vh; }
 .tvbox { flex:1; min-height:0; margin:4px 8px 0; border-radius:12px; overflow:hidden; background:var(--card); }
 .tvbox .tradingview-widget-container, .tvbox .tradingview-widget-container__widget, .tvbox iframe { width:100% !important; height:100% !important; }
+.chbar { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:2px 12px 6px; flex-wrap:wrap; }
+.chbar .seg button { min-height:32px; font-size:.824rem; padding:0 14px; }
+.tvext { color:var(--accent); font-weight:600; font-size:.882rem; text-decoration:none; padding:6px 4px; }
+#liveBox { display:flex; flex-direction:column; }
+#liveBox[hidden], #tvBox[hidden] { display:none; }
+.lchead { display:flex; align-items:center; gap:10px; padding:8px 10px 4px; flex-wrap:wrap; }
+.lcseg button { min-height:28px; font-size:.765rem; padding:0 10px; }
+.lcread { font-size:.765rem; color:var(--text2); min-width:0; flex:1 1 300px; line-height:1.4; }
+.lcread b { color:var(--text); font-weight:600; }
+.lcwrap { position:relative; flex:1; min-height:0; }
+#lc { position:absolute; inset:0; width:100%; height:100%; touch-action:pan-y; cursor:crosshair; }
+.lcstate { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--text2); font-size:.882rem; text-align:center; padding:20px; pointer-events:none; }
+.lcstate:empty { display:none; }
 .tvnote { font-size:.706rem; color:var(--text2); margin:6px 16px 8px; line-height:1.4; }
 .tvnote a { color:var(--accent); }
 @media (min-width:760px) { .sheet.tvsheet { width:min(1200px, 94vw); height:88vh; max-height:88vh; } }
@@ -309,7 +322,7 @@ footer b { color:var(--text); font-weight:600; }
       <div class="seg mseg gseg" role="radiogroup" aria-label="US stock group" id="segGroup" hidden>
         <button role="radio" data-g="S">S&amp;P 500</button><button role="radio" data-g="N">Nasdaq-100</button><button role="radio" data-g="O">S&amp;P 100</button><button role="radio" data-g="D">Dow 30</button>
       </div>
-      <button class="tvopen" id="tvOpen" hidden aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v3M7 17v3M17 4v5M17 15v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="4.5" y="7" width="5" height="10" rx="1" fill="currentColor"/><rect x="14.5" y="9" width="5" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="2"/></svg><span id="tvOpenTxt">TradingView chart</span></button>
+      <button class="tvopen" id="tvOpen" hidden aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v3M7 17v3M17 4v5M17 15v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="4.5" y="7" width="5" height="10" rx="1" fill="currentColor"/><rect x="14.5" y="9" width="5" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="2"/></svg><span id="tvOpenTxt">Chart</span></button>
     </div>
     <div class="toolbar" id="toolbar">
       <div class="seg" role="radiogroup" aria-label="Time range" id="segTop"></div>
@@ -409,8 +422,17 @@ footer b { color:var(--text); font-weight:600; }
 
 <section class="sheet tvsheet" id="sheetTV" role="dialog" aria-modal="true" aria-labelledby="tvH" hidden>
   <div class="sheet-head"><h2 class="t-title" id="tvH" tabindex="-1">Chart</h2><button class="done" data-close>Done</button></div>
-  <div class="tvbox" id="tvBox"></div>
-  <p class="tvnote">Chart by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>. Prices may be delayed 15 minutes. Indexes are shown through their index funds (SPY, QQQ, OEF, DIA). Not investment advice.</p>
+  <div class="chbar">
+    <div class="seg" role="radiogroup" aria-label="Chart source" id="segChart"><button role="radio" data-c="live">Live</button><button role="radio" data-c="tv">TradingView</button></div>
+    <a class="tvext" id="tvExt" target="_blank" rel="noopener">Open in TradingView <span aria-hidden="true">↗</span></a>
+  </div>
+  <div class="tvbox" id="liveBox">
+    <div class="lchead"><div class="seg lcseg" role="radiogroup" aria-label="Candle size" id="segTF"><button role="radio" data-tf="1">1m</button><button role="radio" data-tf="5">5m</button><button role="radio" data-tf="15">15m</button></div>
+      <div class="lcread num" id="lcRead" aria-live="off"></div></div>
+    <div class="lcwrap"><canvas id="lc" role="img" aria-label="Candle chart"></canvas><div class="lcstate" id="lcState"></div></div>
+  </div>
+  <div class="tvbox" id="tvBox" hidden></div>
+  <p class="tvnote" id="chNote"></p>
 </section>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -438,6 +460,7 @@ function applyTheme() {
   document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.content = C.meta);
   document.querySelectorAll('#optTheme .opt').forEach(o => o.setAttribute('aria-checked', o.dataset.v === THEME));
   if (DATA) draw();
+  if (!$('sheetTV').hidden && typeof liveDraw === 'function') liveDraw();
 }
 const fmt = (n, d=2) => n.toLocaleString(MKT === 'us' ? 'en-US' : 'en-IN', {minimumFractionDigits:d, maximumFractionDigits:d});
 const sgn = n => (n > 0 ? '+' : '') + fmt(n);
@@ -848,7 +871,7 @@ function detailHTML(sym) {
     <div class="t-cap" style="margin-top:12px">Buy share ${bs.toFixed(0)}% · sell ${(100 - bs).toFixed(0)}%</div>
     <div class="share" aria-hidden="true"><i style="width:${bs.toFixed(1)}%"></i></div>
     ${per ? `<div style="margin-top:12px"><span class="badge ${pattern(s)}">${PATTERN[pattern(s)]}</span></div>` : ''}
-    ${MKT === 'us' ? `<button class="tvbtn" data-tv="${esc(s.sym)}">Open ${esc(s.sym)} TradingView chart</button>` : ''}
+    ${MKT === 'us' ? `<button class="tvbtn" data-tv="${esc(s.sym)}">Open ${esc(s.sym)} chart</button>` : ''}
     <p class="t-cap" style="margin:14px 0 0">Estimated from candles, not exchange order data.</p>`;
 }
 const layoutKind = () => innerWidth < 760 ? 'phone' : innerWidth < 1300 ? 'tablet' : 'laptop';
@@ -1301,24 +1324,121 @@ $('segGroup').addEventListener('click', e => { const b = e.target.closest('[data
   }));
 syncSeg();
 
-// ---------- TradingView chart (US market only; loaded only when opened) ----------
-const TV_ETF = {'^GSPC':'AMEX:SPY', '^NDX':'NASDAQ:QQQ', '^OEX':'AMEX:OEF', '^DJI':'AMEX:DIA'};
+// ---------- stock chart (US market only): "Live" from the app's own Yahoo candles, or TradingView's widget ----------
+const TV_ETF = {'^GSPC':'AMEX:SPY', '^NDX':'NASDAQ:QQQ', '^OEX':'AMEX:OEF', '^DJI':'AMEX:DIA'};          // the free widget has no index data
+const TV_IDX = {'^GSPC':'SP:SPX', '^NDX':'NASDAQ:NDX', '^OEX':'SP:OEX', '^DJI':'DJ:DJI'};                // tradingview.com itself does
 const tvSym = sym => TV_ETF[sym] || sym.replace('-', '.');
-function tvLabel() { const t = $('tvOpenTxt'); if (t) t.textContent = pinned && MKT === 'us' ? `${pinned} chart` : 'TradingView chart'; }
+let CH = {sym: null, mode: 'live', tf: 1, raw: null, prev: null, hover: -1, timer: 0, err: ''};
+try { CH.mode = localStorage.getItem('fno-chart-mode') === 'tv' ? 'tv' : 'live'; CH.tf = +localStorage.getItem('fno-chart-tf') || 1; } catch (e) {}
+function tvLabel() { const t = $('tvOpenTxt'); if (t) t.textContent = pinned && MKT === 'us' ? `${pinned} chart` : 'Chart'; }
 function openTV(sym, from) {
   if (MKT !== 'us') return;
-  sym = sym || pinned || GROUPS[GROUP][1];
-  const name = TV_ETF[sym] ? `${GROUPS[GROUP][0]} (${TV_ETF[sym].split(':')[1]})` : sym;
-  $('tvH').textContent = name;
-  const box = $('tvBox'); box.innerHTML = '<div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div></div>';
-  const sc = document.createElement('script');
-  sc.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js'; sc.async = true;
-  sc.textContent = JSON.stringify({autosize: true, symbol: tvSym(sym), interval: '1', timezone: 'America/New_York',
-    theme: C === PALETTES.light ? 'light' : 'dark', style: '1', locale: 'en', allow_symbol_change: true,
-    hide_side_toolbar: innerWidth < 760, withdateranges: innerWidth >= 760, calendar: false, support_host: 'https://www.tradingview.com'});
-  box.firstChild.appendChild(sc);
-  openSheet('sheetTV', from);
+  CH.sym = sym || pinned || GROUPS[GROUP][1]; CH.raw = null; CH.hover = -1; CH.err = '';
+  const idx = CH.sym.startsWith('^');
+  $('tvH').textContent = idx ? GROUPS[GROUP][0] : CH.sym;
+  $('tvExt').href = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(TV_IDX[CH.sym] || CH.sym.replace('-', '.'));
+  openSheet('sheetTV', from); chartMode(CH.mode);
 }
+function chartMode(m) {
+  CH.mode = m; try { localStorage.setItem('fno-chart-mode', m); } catch (e) {}
+  document.querySelectorAll('#segChart button').forEach(b => { const on = b.dataset.c === m; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
+  document.querySelectorAll('#segTF button').forEach(b => { const on = +b.dataset.tf === CH.tf; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
+  $('liveBox').hidden = m !== 'live'; $('tvBox').hidden = m !== 'tv';
+  const idx = CH.sym.startsWith('^');
+  $('chNote').innerHTML = m === 'live'
+    ? `Live 1-minute candles from Yahoo Finance, the same data as the rest of the app, updated every 30 seconds while the market is open. Times in New York time. “Open in TradingView” uses your own TradingView account. Not investment advice.`
+    : `Chart by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>. Prices may be delayed 15 minutes.${idx ? ` The free chart has no index data, so this shows the index fund ${TV_ETF[CH.sym].split(':')[1]}.` : ''} Not investment advice.`;
+  clearInterval(CH.timer); CH.timer = 0;
+  if (m === 'tv') {
+    $('tvBox').innerHTML = '<div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div></div>';
+    const sc = document.createElement('script');
+    sc.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js'; sc.async = true;
+    sc.textContent = JSON.stringify({autosize: true, symbol: tvSym(CH.sym), interval: '1', timezone: 'America/New_York',
+      theme: C === PALETTES.light ? 'light' : 'dark', style: '1', locale: 'en', allow_symbol_change: true,
+      hide_side_toolbar: innerWidth < 760, withdateranges: innerWidth >= 760, calendar: false, support_host: 'https://www.tradingview.com'});
+    $('tvBox').firstChild.appendChild(sc);
+  } else {
+    $('tvBox').innerHTML = '';
+    liveFetch(); CH.timer = setInterval(() => { if (!document.hidden && marketOpen()) liveFetch(); }, REFRESH * 1000);
+    requestAnimationFrame(liveDraw);
+  }
+}
+async function liveFetch() {
+  const sym = CH.sym; if (!CH.raw) $('lcState').textContent = 'Loading…';
+  try {
+    const j = await relay('m', [sym]), x = j[sym]; if (sym !== CH.sym) return;
+    if (!x || x.e || !x.c) throw new Error(x?.e || 'no data');
+    const vs = x.c.map(r => r[5]).filter(v => v > 0).sort((p, q) => p - q), cap = vs.length ? vs[vs.length >> 1] * 10 : Infinity;   // same glitch cap as the main view
+    CH.raw = x.c.map(r => [r[0], r[1], r[2], r[3], r[4], Math.min(r[5], cap)]); CH.prev = x.p; CH.err = '';
+    $('lcState').textContent = CH.raw.length ? '' : 'No candles yet for this session.';
+  } catch (e) { if (sym !== CH.sym) return; CH.err = String(e.message || e); if (!CH.raw) $('lcState').textContent = 'Could not load the chart. ' + (navigator.onLine ? 'Try again in a moment.' : 'You are offline.'); }
+  liveDraw();
+}
+function liveCandles() {
+  const r = CH.raw || [], k = CH.tf; if (k === 1) return r;
+  const out = [];
+  r.forEach(c => { const b = Math.floor(c[0] / (k*60)) * k*60, o = out[out.length-1];
+    if (o && o[0] === b) { o[2] = Math.max(o[2], c[2]); o[3] = Math.min(o[3], c[3]); o[4] = c[4]; o[5] += c[5]; }
+    else out.push([b, c[1], c[2], c[3], c[4], c[5]]); });
+  return out;
+}
+const nyT = t => new Date(t*1000).toLocaleTimeString('en-GB', {timeZone: MARKETS.us.tz, hour:'2-digit', minute:'2-digit'});
+const volTxt = v => v >= 1e6 ? (v/1e6).toFixed(2) + 'M' : v >= 1e3 ? (v/1e3).toFixed(1) + 'K' : String(Math.round(v));
+function liveDraw() {
+  const cv = $('lc'); if ($('liveBox').hidden || !cv || $('sheetTV').hidden) return;
+  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+  if (cv.width !== Math.round(W*dpr) || cv.height !== Math.round(H*dpr)) { cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const cs = liveCandles(); if (!cs.length) { $('lcRead').innerHTML = ''; return; }
+  g.font = font(11); const lastP = cs[cs.length-1][4];
+  const padR = Math.max(52, g.measureText(fmt(Math.max(...cs.map(c => c[2])))).width + 18), padB = 22, padT = 8, plotW = W - padR - 6;
+  const volH = Math.round((H - padB - padT) * .2), priceB = H - padB - volH - 6;
+  let lo = Math.min(...cs.map(c => c[3])), hi = Math.max(...cs.map(c => c[2]));
+  if (CH.prev && CH.tf && Math.abs(CH.prev / lastP - 1) < .08) { lo = Math.min(lo, CH.prev); hi = Math.max(hi, CH.prev); }
+  if (hi === lo) { hi += .5; lo -= .5; } const pad = (hi - lo) * .06; hi += pad; lo -= pad;
+  const Y = v => padT + (hi - v) / (hi - lo) * (priceB - padT);
+  const step = plotW / Math.max(cs.length + Math.ceil(cs.length * .12) + 2, 24), bw = Math.max(1, Math.min(14, step * .7)), X = i => 6 + step * (i + .5);
+  const vMax = Math.max(...cs.map(c => c[5])) || 1;
+  // grid + price axis
+  const nice = (span, n) => { const r = span / n, m = 10 ** Math.floor(Math.log10(r)), f = r / m; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * m; };
+  const tick = nice(hi - lo, Math.max(3, Math.round((priceB - padT) / 60)));
+  g.strokeStyle = C.dots; g.lineWidth = 1; g.fillStyle = C.axis; g.textAlign = 'left'; g.textBaseline = 'middle';
+  const lyT = Y(lastP);
+  for (let v = Math.ceil(lo / tick) * tick; v <= hi; v += tick) { const y = Math.round(Y(v)) + .5; g.beginPath(); g.moveTo(0, y); g.lineTo(plotW + 6, y); g.stroke(); if (Math.abs(y - lyT) > 14) g.fillText(fmt(v), plotW + 12, y); }
+  // time axis
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic'; let lastX = -99;
+  cs.forEach((c, i) => { const mm = Math.round(c[0] / 60) % 60, x = X(i);
+    if ((mm === 0 || mm === 30) && x - lastX > 54 && x > 20 && x < plotW - 10) { g.fillText(nyT(c[0]), x, H - 6); lastX = x;
+      g.save(); g.strokeStyle = C.dots; g.beginPath(); g.moveTo(Math.round(x)+.5, padT); g.lineTo(Math.round(x)+.5, H - padB); g.stroke(); g.restore(); } });
+  // previous close
+  if (CH.prev && CH.prev > lo && CH.prev < hi) { const y = Math.round(Y(CH.prev)) + .5; g.save(); g.setLineDash([3, 4]); g.strokeStyle = C.axis; g.beginPath(); g.moveTo(0, y); g.lineTo(plotW + 6, y); g.stroke(); g.restore();
+    g.fillStyle = C.axis; g.textAlign = 'left'; g.textBaseline = 'bottom'; g.fillText('Prev close', 8, y - 3); }
+  // volume + candles
+  cs.forEach((c, i) => { const up = c[4] >= c[1], x = X(i), col = up ? UP : DN;
+    g.fillStyle = `rgba(${up ? UPr : DNr},.35)`; const vh = c[5] / vMax * volH; g.fillRect(x - bw/2, H - padB - vh, bw, vh);
+    g.strokeStyle = col; g.fillStyle = col; g.beginPath(); g.moveTo(Math.round(x)+.5, Y(c[2])); g.lineTo(Math.round(x)+.5, Y(c[3])); g.stroke();
+    const y1 = Y(Math.max(c[1], c[4])), y2 = Y(Math.min(c[1], c[4])); g.fillRect(x - bw/2, y1, bw, Math.max(1, y2 - y1)); });
+  // last price tag
+  const ly = Y(lastP), lc = lastP >= (CH.prev || cs[0][1]) ? UP : DN;
+  g.save(); g.setLineDash([2, 3]); g.strokeStyle = lc; g.beginPath(); g.moveTo(0, Math.round(ly)+.5); g.lineTo(plotW + 6, Math.round(ly)+.5); g.stroke(); g.restore();
+  g.fillStyle = lc; const tw = g.measureText(fmt(lastP)).width + 10; g.fillRect(plotW + 7, ly - 9, tw, 18);
+  g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = font(11, 600); g.fillText(fmt(lastP), plotW + 12, ly);
+  // crosshair + readout
+  const hi_ = CH.hover >= 0 && CH.hover < cs.length ? CH.hover : cs.length - 1, c = cs[hi_];
+  if (CH.hover >= 0 && CH.hover < cs.length) { const x = Math.round(X(hi_)) + .5; g.strokeStyle = C.axis; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x, padT); g.lineTo(x, H - padB); g.stroke(); g.setLineDash([]); }
+  const ch = CH.prev ? (c[4] / CH.prev - 1) * 100 : 0, colr = c[4] >= c[1] ? 'up' : 'dn';
+  $('lcRead').innerHTML = `${nyT(c[0])} ET · O <b>${fmt(c[1])}</b> H <b>${fmt(c[2])}</b> L <b>${fmt(c[3])}</b> C <b class="${colr}">${fmt(c[4])}</b> · Vol <b>${volTxt(c[5])}</b>${CH.prev ? ` · <span class="${ch >= 0 ? 'up' : 'dn'}">${sgn(ch)}%</span>` : ''}`;
+  cv.setAttribute('aria-label', `${CH.sym} ${CH.tf}-minute candles, last ${fmt(lastP)} at ${nyT(cs[cs.length-1][0])} New York time`);
+  CH.X = {step, n: cs.length};
+}
+$('lc').addEventListener('pointermove', e => { if (!CH.X) return; const r = $('lc').getBoundingClientRect(); const i = Math.floor((e.clientX - r.left - 6) / CH.X.step);
+  CH.hover = i >= 0 && i < CH.X.n ? i : -1; liveDraw(); });
+$('lc').addEventListener('pointerleave', () => { CH.hover = -1; liveDraw(); });
+$('segChart').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b && b.dataset.c !== CH.mode) chartMode(b.dataset.c); });
+$('segTF').addEventListener('click', e => { const b = e.target.closest('[data-tf]'); if (!b) return; CH.tf = +b.dataset.tf; CH.hover = -1;
+  try { localStorage.setItem('fno-chart-tf', CH.tf); } catch (er) {}
+  document.querySelectorAll('#segTF button').forEach(x => { const on = x === b; x.setAttribute('aria-checked', on); x.tabIndex = on ? 0 : -1; }); liveDraw(); });
+addEventListener('resize', () => { if (!$('sheetTV').hidden) liveDraw(); });
 $('tvOpen').onclick = e => openTV(null, e.currentTarget);
 document.addEventListener('click', e => { const b = e.target.closest('[data-tv]'); if (b) openTV(b.dataset.tv, b); });
 
@@ -1339,7 +1459,7 @@ function closeSheet(id = openId, quiet) {
   setTimeout(() => { if (!s.classList.contains('on')) { s.hidden = true; if (!openId) bd.hidden = true; } }, REDUCE.matches ? 0 : 330);
   if (openId === id) openId = null;
   if (id === 'sheetDetail' && layoutKind() === 'phone' && openId !== 'sheetTV') { pinned = null; draw(); }
-  if (id === 'sheetTV') setTimeout(() => { if (openId !== 'sheetTV') $('tvBox').innerHTML = ''; }, 400);
+  if (id === 'sheetTV') { clearInterval(CH.timer); CH.timer = 0; setTimeout(() => { if (openId !== 'sheetTV') $('tvBox').innerHTML = ''; }, 400); }
   if (!quiet && lastFocus?.focus) lastFocus.focus({preventScroll: true});
 }
 $('backdrop').onclick = () => closeSheet();
