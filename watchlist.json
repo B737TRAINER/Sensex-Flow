@@ -1,0 +1,13 @@
+{
+ "updated": "2026-12-10T16:13:53Z",
+ "source": "TradingView watchlists (US stocks and ETFs only)",
+ "symbols": [
+  "NASDAQ:MU",
+  "AMEX:SPY",
+  "NASDAQ:AAPL",
+  "NASDAQ:TSLA",
+  "NASDAQ:NFLX",
+  "NASDAQ:QQQ",
+  "NASDAQ:NVDA"
+ ]
+}

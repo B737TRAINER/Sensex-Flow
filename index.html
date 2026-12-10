@@ -1611,6 +1611,23 @@ mq.addEventListener('change', () => { if (THEME === 'auto') applyTheme(); });
 applyTheme(); syncSplit(); syncMarketUI(); writeHash(); layout(); updateStatus();
 chartState('loading');
 if (window.WATCH_SYNCED) setTimeout(() => toast(`Watchlist synced: ${window.WATCH_SYNCED} US stocks`), 600);
+// follow the TradingView watchlist: watchlist.json is refreshed from TradingView by a scheduled sync.
+// A newer file replaces the list on this device; a list imported by hand stays until the TradingView list changes.
+async function pullWatch() {
+  try {
+    const r = await fetch('watchlist.json?t=' + Date.now(), {cache: 'no-store'}); if (!r.ok) return;
+    const j = await r.json(), seen = localStorage.getItem('fno-watch-seen');
+    if (!j.updated || j.updated === seen) return;
+    const list = parseWatch((j.symbols || []).join(','));
+    localStorage.setItem('fno-watch-seen', j.updated);
+    if (!list.length || list.join() === WATCH.join()) return;
+    const first = !WATCH.length; WATCH = list; localStorage.setItem('fno-watch', JSON.stringify(WATCH));
+    if (MKT === 'us' && GROUP === 'W') { GROUP = ''; setMarket('us', true, 'W'); } else syncMarketUI();
+    toast(`Watchlist ${first ? 'added' : 'updated'} from TradingView: ${WATCH.length} US stocks`);
+  } catch (e) {}
+}
+pullWatch();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pullWatch(); });
 (async () => {
   const saved = await readLast();
   if (saved && !DATA && saved.stocks?.length) {
