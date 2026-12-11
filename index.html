@@ -337,8 +337,8 @@ footer b { color:var(--text); font-weight:600; }
       <div class="seg mseg" role="radiogroup" aria-label="Market" id="segMkt">
         <button role="radio" data-m="in">🇮🇳 India</button><button role="radio" data-m="us">🇺🇸 USA</button>
       </div>
-      <div class="seg mseg" role="radiogroup" aria-label="Indian index" id="segIdx" hidden>
-        <button role="radio" data-i="S">Sensex</button><button role="radio" data-i="N">Nifty 50</button>
+      <div class="seg mseg gseg" role="radiogroup" aria-label="Indian stock group" id="segIdx" hidden>
+        <button role="radio" data-i="A">All F&amp;O</button><button role="radio" data-i="S">Sensex</button><button role="radio" data-i="N">Nifty 50</button>
       </div>
       <div class="seg mseg gseg" role="radiogroup" aria-label="US stock group" id="segGroup" hidden>
         <button role="radio" data-g="S">S&amp;P 500</button><button role="radio" data-g="N">Nasdaq-100</button><button role="radio" data-g="O">S&amp;P 100</button><button role="radio" data-g="D">Dow 30</button>
@@ -536,16 +536,20 @@ try { GROUP = localStorage.getItem('fno-us-group') || 'S'; if (!GROUPS[GROUP]) G
 if (GROUP === 'W' && !WATCH.length) GROUP = 'S';
 const MK = () => MARKETS[MKT];
 const CU = () => MK().cur + MK().unit;                                 // ₹Cr or $M
-// India: the index shown beside the F&O stocks (the stocks are the same 218 either way)
-const IN_IDX = {S: {name: 'SENSEX', short: 'Sensex', key: 'BSE_INDEX|SENSEX', sym: '^SENSEX', tv: 'BSE:SENSEX'},
-                N: {name: 'NIFTY 50', short: 'Nifty 50', key: 'NSE_INDEX|Nifty 50', sym: '^NSEI', tv: 'NSE:NIFTY'}};
-let IX = 'S'; try { IX = localStorage.getItem('fno-in-index') === 'N' ? 'N' : 'S'; } catch (e) {}
+// India: All F&O (218 stocks, compared with the Sensex), Sensex (its 30 stocks) or Nifty 50 (its 50 stocks)
+const IN_IDX = {A: {name: 'SENSEX', short: 'Sensex', key: 'BSE_INDEX|SENSEX', sym: '^SENSEX', tv: 'BSE:SENSEX', label: 'All F&O', what: 'NSE F&O'},
+                S: {name: 'SENSEX', short: 'Sensex', key: 'BSE_INDEX|SENSEX', sym: '^SENSEX', tv: 'BSE:SENSEX', label: 'Sensex', what: 'Sensex'},
+                N: {name: 'NIFTY 50', short: 'Nifty 50', key: 'NSE_INDEX|Nifty 50', sym: '^NSEI', tv: 'NSE:NIFTY', label: 'Nifty 50', what: 'Nifty 50'}};
+// index members (Dec 2026, checked against TradingView's index lists); update when the indices are rebalanced
+const IN_MEMBERS = {S: new Set(["ADANIPORTS", "ASIANPAINT", "AXISBANK", "BAJFINANCE", "BAJAJFINSV", "BEL", "BHARTIARTL", "ETERNAL", "HCLTECH", "HDFCBANK", "HINDUNILVR", "ICICIBANK", "INDIGO", "INFY", "ITC", "KOTAKBANK", "LT", "M&M", "MARUTI", "NTPC", "POWERGRID", "RELIANCE", "SBIN", "SUNPHARMA", "TCS", "TATASTEEL", "TECHM", "TITAN", "TRENT", "ULTRACEMCO"]),
+  N: new Set(["ADANIENT", "ADANIPORTS", "APOLLOHOSP", "ASIANPAINT", "AXISBANK", "BAJAJ-AUTO", "BAJFINANCE", "BAJAJFINSV", "BEL", "BHARTIARTL", "BSE", "CIPLA", "COALINDIA", "DRREDDY", "EICHERMOT", "ETERNAL", "GRASIM", "HCLTECH", "HDFCBANK", "HDFCLIFE", "HINDALCO", "HINDUNILVR", "ICICIBANK", "INDIGO", "INFY", "ITC", "JIOFIN", "JSWSTEEL", "KOTAKBANK", "LT", "M&M", "MARUTI", "MAXHEALTH", "NESTLEIND", "NTPC", "ONGC", "POWERGRID", "RELIANCE", "SBILIFE", "SHRIRAMFIN", "SBIN", "SUNPHARMA", "TCS", "TATACONSUM", "TMPV", "TATASTEEL", "TECHM", "TITAN", "TRENT", "ULTRACEMCO"])};
+let IX = 'A'; try { const v = localStorage.getItem('fno-in-group'); if (IN_IDX[v]) IX = v; } catch (e) {}
 const INX = () => IN_IDX[IX];
 const IDX = () => MKT === 'in' ? {name: INX().name, short: INX().short} : {name: GROUPS[GROUP][2], short: GROUPS[GROUP][3]};
-const groupName = () => MKT === 'in' ? 'NSE F&O' : GROUP === 'W' ? 'watchlist' : GROUPS[GROUP][3];
+const groupName = () => MKT === 'in' ? INX().what : GROUP === 'W' ? 'watchlist' : GROUPS[GROUP][3];
 function setMarketVars() {
   DIV = MK().div;
-  UNIVERSE = MKT === 'in' ? IN_UNIVERSE : GROUP === 'W' ? WATCH.map(y => [y, null, US_UNIVERSE.find(r => r[0] === y)?.[1] || (ETFS.has(y) ? 'ETF' : 'OTHER')])
+  UNIVERSE = MKT === 'in' ? (IX === 'A' ? IN_UNIVERSE : IN_UNIVERSE.filter(r => IN_MEMBERS[IX].has(r[0]))) : GROUP === 'W' ? WATCH.map(y => [y, null, US_UNIVERSE.find(r => r[0] === y)?.[1] || (ETFS.has(y) ? 'ETF' : 'OTHER')])
     : US_UNIVERSE.filter(r => r[2].includes(GROUP)).map(r => [r[0], null, r[1]]);
 }
 const API = 'https://api.upstox.com/v3/historical-candle';
@@ -604,7 +608,7 @@ async function fetchIndex() {                         // the user switched Sense
   if (IXBUSY) return; IXBUSY = true; const ix = IX, gen = GEN;
   try { const index = await indexSnap(ix); if (gen === GEN && MKT === 'in' && DATA && IX === ix) { DATA.index = index; render(); } }
   catch (e) {} finally { IXBUSY = false; }
-  if (MKT === 'in' && DATA && (DATA.index?.ix || 'S') !== IX) fetchIndex();
+  if (MKT === 'in' && DATA && DATA.index && IN_IDX[DATA.index.ix || 'A'].key !== INX().key) fetchIndex();
 }
 async function snapshot(onProgress) {
   const errors = []; let session = null, done = 0, netFail = 0;
@@ -703,7 +707,7 @@ function idb(mode, fn) {
       tx.oncomplete = () => { db.close(); res(q && q.result); }; tx.onerror = () => { db.close(); rej(tx.error); }; };
   });
 }
-const saveKey = () => MKT === 'in' ? 'last' : 'last-us-' + GROUP;
+const saveKey = () => MKT === 'in' ? (IX === 'A' ? 'last' : 'last-in-' + IX) : 'last-us-' + GROUP;
 const saveLast = (d, k) => idb('readwrite', st => st.put(d, k)).catch(() => {});
 const readLast = () => { const k = saveKey(); return idb('readonly', st => st.get(k)).catch(() => null); };
 
@@ -810,7 +814,7 @@ function chartState(kind) {
   if (kind === 'loading') {
     const html = `<svg aria-hidden="true"><use href="#i-chart"/></svg><h3>Loading ${PROG} of ${N}</h3>
       <div class="pbar" aria-hidden="true"><i style="width:${PROG / N * 100}%"></i></div>
-      <p>Reading today’s 1-minute candles for every ${MKT === 'us' ? esc(GROUPS[GROUP][0]) + ' stock' : 'F&amp;O stock'}. This takes about 20 seconds the first time; after that the app opens with your last data straight away.</p>`;
+      <p>Reading today’s 1-minute candles for every ${MKT === 'us' ? esc(GROUPS[GROUP][0]) + ' stock' : IX === 'A' ? 'F&amp;O stock' : INX().what + ' stock'}. This takes about 20 seconds the first time; after that the app opens with your last data straight away.</p>`;
     if (el.dataset.kind === 'loading' && el.dataset.what === MKT + GROUP) { el.querySelector('h3').textContent = `Loading ${PROG} of ${N}`; el.querySelector('.pbar i').style.width = PROG / N * 100 + '%'; }
     else el.innerHTML = html;
   } else {
@@ -833,7 +837,7 @@ function skeletonLists() {
 function render() {
   const d = DATA;
   $('idxName').textContent = IDX().name;
-  if (MKT === 'in' && d.index && (d.index.ix || 'S') !== IX) { d.index = null; fetchIndex(); }   // saved data for the other index
+  if (MKT === 'in' && d.index && IN_IDX[d.index.ix || 'A'].key !== INX().key) { d.index = null; fetchIndex(); }   // saved with another index
   if (!d.index) { $('idxP').textContent = '—'; $('idxC').textContent = ''; }
   if (d.index) {
     $('idxP').textContent = fmt(d.index.price);
@@ -1498,15 +1502,15 @@ function syncMarketUI() {
   $('progress').setAttribute('aria-valuemax', UNIVERSE.length);
   const src = MKT === 'us'
     ? `Data: Yahoo Finance 1-minute candles through a small relay, refreshed every ${refreshSecs()} seconds while the US market is open (${MK().hours}). Covers the ${UNIVERSE.length} ${esc(GROUPS[GROUP][0])} stocks; values in $ million;`
-    : `Data: Upstox public candles (NSE), refreshed every 30 seconds while the market is open. Covers all ${UNIVERSE.length} NSE F&amp;O stocks;`;
+    : `Data: Upstox public candles (NSE), refreshed every 30 seconds while the market is open. Covers ${IX === 'A' ? `all ${UNIVERSE.length} NSE F&amp;O stocks` : `the ${UNIVERSE.length} ${INX().what} stocks`};`;
   $('footSrc').innerHTML = src;
   $('noteSrc').textContent = MKT === 'us' ? `US data from Yahoo Finance through the relay, refreshed every ${refreshSecs()} seconds while the US market is open (${MK().hours}). Values in $ million.`
     : 'Data from Upstox public candles, refreshed every 30 seconds while the market is open (9:15–15:30 IST).';
 }
 async function setMarket(m, fromHash, group) {
-  if (m === MKT && (!group || group === GROUP)) return;
-  MKT = m; if (group) GROUP = group;
-  try { localStorage.setItem('fno-market', MKT); localStorage.setItem('fno-us-group', GROUP); } catch (e) {}
+  if (m === MKT && (!group || group === (m === 'us' ? GROUP : IX))) return;
+  MKT = m; if (group) { if (m === 'us') GROUP = group; else IX = group; }
+  try { localStorage.setItem('fno-market', MKT); localStorage.setItem('fno-us-group', GROUP); localStorage.setItem('fno-in-group', IX); } catch (e) {}
   GEN++; loading = false; $('progress').classList.remove('on'); $('refresh').classList.remove('spin');
   setMarketVars(); if (!fromHash) writeHash();
   DATA = null; PREV = {}; DELTA = {}; FLASH = new Set(); PCACHE = {}; pinned = null; hover = null; FAIL = null; PROG = 0; SHOWALL = {buy: false, sell: false};
@@ -1520,11 +1524,7 @@ async function setMarket(m, fromHash, group) {
 }
 $('segMkt').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) setMarket(b.dataset.m); });
 $('gWatch').onclick = () => setMarket('us', false, 'W');
-function setIndex(i) {
-  if (i === IX || !IN_IDX[i]) return;
-  IX = i; try { localStorage.setItem('fno-in-index', IX); } catch (e) {}
-  syncMarketUI(); if (DATA) { PCACHE = {}; render(); }
-}
+const setIndex = i => { if (IN_IDX[i]) setMarket('in', false, i); };
 $('segIdx').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) setIndex(b.dataset.i); });
 $('segGroup').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) setMarket('us', false, b.dataset.g); });
 [['segMkt', 'm', () => MKT, v => setMarket(v)], ['segIdx', 'i', () => IX, v => setIndex(v)], ['segGroup', 'g', () => GROUP, v => setMarket('us', false, v)]].forEach(([id, k, cur, set]) =>
