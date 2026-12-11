@@ -2,7 +2,9 @@
 name: Signals
 on:
   schedule:
-    - cron: '17 11 * * 1-5'      # 16:47 IST, Monday to Friday
+    # Upstox adds a day to its candle history the next morning, so this runs before the open for the previous session:
+    - cron: '47 2 * * 2-6'       # 08:17 IST, Tuesday to Saturday
+    - cron: '47 4 * * 2-6'       # 10:17 IST retry; does nothing if the session is already done
   workflow_dispatch:
   push:
     paths: ['tools/signals.py', '.github/workflows/signals.yml']

@@ -1821,7 +1821,7 @@ function sigRender() {
     <div class="sig-note">Paper trading only: nothing is bought or sold. Not investment advice. In a 3-year test, M1 beat the Nifty 50 by about 5% a year after costs, but not reliably, and P1 looked better partly because of how the test was built. This is here to see how they really do from now on.</div>
     <div class="sig-stats">${stat('M1 since ' + sigDay(j.started), last.M1 - 1)}${stat('P1 since ' + sigDay(j.started), last.P1 - 1)}${stat('Nifty 50 since ' + sigDay(j.started), last.NIFTY - 1)}</div>
     <div class="sig-card"><h3>₹1 on ${sigDay(j.started)}, after costs</h3>
-      ${h.length < 2 ? `<p>Tracking started on ${sigDay(j.started)}. The chart fills in after each trading day.</p>` : '<p>Value at each close. Dashed: Nifty 50.</p><canvas id="sigCv" role="img" aria-label="Value of 1 rupee for M1, P1 and the Nifty 50 since tracking started"></canvas>'}
+      ${h.length < 2 ? `<p>Tracking started on ${sigDay(j.started)}. The chart fills in each morning, after the previous day’s close is in.</p>` : '<p>Value at each close. Dashed: Nifty 50.</p><canvas id="sigCv" role="img" aria-label="Value of 1 rupee for M1, P1 and the Nifty 50 since tracking started"></canvas>'}
     </div>
     <div class="seg sig-seg" role="radiogroup" aria-label="Rule" id="segSig"><button role="radio" data-r="M1" aria-checked="${SIGRULE === 'M1'}">M1 most bought</button><button role="radio" data-r="P1" aria-checked="${SIGRULE === 'P1'}">P1 gainers</button></div>
     <div class="sig-card"><h3>${SIG_NAMES[SIGRULE]}: holding now</h3>
@@ -1839,7 +1839,7 @@ function sigRender() {
       <table class="sig-tbl" style="margin-top:8px"><thead><tr><th>Held</th><th>${SIGRULE}</th><th>Nifty 50</th></tr></thead><tbody>
       ${p.closed.slice().reverse().map(c => `<tr><td>${sigDay(c.start)} – ${sigDay(c.end)}</td><td class="${sigCls(c.ret)}">${sigPct(c.ret)}</td><td class="${sigCls(c.nifty)}">${sigPct(c.nifty)}</td></tr>`).join('')}
       </tbody></table></details>
-    <p class="sig-foot">Worked out after every trading day from Upstox 1-minute candles of all 218 F&amp;O stocks, with ${(j.rules.cost * 100).toFixed(2)}% taken off each round trip for STT, charges and slippage (income tax not included). Buys and sells use the closing price. Last update: ${sigDay(j.session)} close.${j.failed?.length ? ` ${j.failed.length} stocks didn’t load that day.` : ''}</p>`;
+    <p class="sig-foot">Worked out before each open, for the previous trading day, from Upstox 1-minute candles of all 218 F&amp;O stocks, with ${(j.rules.cost * 100).toFixed(2)}% taken off each round trip for STT, charges and slippage (income tax not included). Buys and sells use the closing price. Last update: ${sigDay(j.session)} close.${j.failed?.length ? ` ${j.failed.length} stocks didn’t load that day.` : ''}</p>`;
   b.querySelectorAll('#segSig [data-r]').forEach(x => x.onclick = () => { SIGRULE = x.dataset.r; try { localStorage.setItem('fno-sig-rule', SIGRULE); } catch (e) {} sigRender(); });
   b.querySelectorAll('[data-sig]').forEach(x => x.onclick = () => { closeSheet('sheetSig', true); openTV(x.dataset.sig, $('sigOpen')); });
   sigChart();
@@ -1861,7 +1861,7 @@ function sigChart() {
 async function openSignals(from) {
   openSheet('sheetSig', from); sigRender();
   try { SIG = await sigLoad(); sigRender(); }
-  catch (e) { if (!SIG) $('sigBody').innerHTML = '<p class="sig-foot">The signals haven’t been published yet, or couldn’t be loaded. They are worked out after each trading day; try again later.</p>'; }
+  catch (e) { if (!SIG) $('sigBody').innerHTML = '<p class="sig-foot">The signals haven’t been published yet, or couldn’t be loaded. They are worked out each morning before the open; try again later.</p>'; }
 }
 $('sigOpen').onclick = e => openSignals(e.currentTarget);
 addEventListener('resize', () => { if (openId === 'sheetSig') sigChart(); });
