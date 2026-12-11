@@ -337,6 +337,9 @@ footer b { color:var(--text); font-weight:600; }
       <div class="seg mseg" role="radiogroup" aria-label="Market" id="segMkt">
         <button role="radio" data-m="in">🇮🇳 India</button><button role="radio" data-m="us">🇺🇸 USA</button>
       </div>
+      <div class="seg mseg" role="radiogroup" aria-label="Indian index" id="segIdx" hidden>
+        <button role="radio" data-i="S">Sensex</button><button role="radio" data-i="N">Nifty 50</button>
+      </div>
       <div class="seg mseg gseg" role="radiogroup" aria-label="US stock group" id="segGroup" hidden>
         <button role="radio" data-g="S">S&amp;P 500</button><button role="radio" data-g="N">Nasdaq-100</button><button role="radio" data-g="O">S&amp;P 100</button><button role="radio" data-g="D">Dow 30</button>
       </div>
@@ -533,7 +536,12 @@ try { GROUP = localStorage.getItem('fno-us-group') || 'S'; if (!GROUPS[GROUP]) G
 if (GROUP === 'W' && !WATCH.length) GROUP = 'S';
 const MK = () => MARKETS[MKT];
 const CU = () => MK().cur + MK().unit;                                 // ₹Cr or $M
-const IDX = () => MKT === 'in' ? {name: 'SENSEX', short: 'Sensex'} : {name: GROUPS[GROUP][2], short: GROUPS[GROUP][3]};
+// India: the index shown beside the F&O stocks (the stocks are the same 218 either way)
+const IN_IDX = {S: {name: 'SENSEX', short: 'Sensex', key: 'BSE_INDEX|SENSEX', sym: '^SENSEX', tv: 'BSE:SENSEX'},
+                N: {name: 'NIFTY 50', short: 'Nifty 50', key: 'NSE_INDEX|Nifty 50', sym: '^NSEI', tv: 'NSE:NIFTY'}};
+let IX = 'S'; try { IX = localStorage.getItem('fno-in-index') === 'N' ? 'N' : 'S'; } catch (e) {}
+const INX = () => IN_IDX[IX];
+const IDX = () => MKT === 'in' ? {name: INX().name, short: INX().short} : {name: GROUPS[GROUP][2], short: GROUPS[GROUP][3]};
 const groupName = () => MKT === 'in' ? 'NSE F&O' : GROUP === 'W' ? 'watchlist' : GROUPS[GROUP][3];
 function setMarketVars() {
   DIV = MK().div;
@@ -579,6 +587,17 @@ function analyse([sym, , sector], {prev, candles}) {
     buyVol: Math.round(bq), sellVol: Math.round(sq), buyCr: +(bv/DIV).toFixed(2), sellCr: +(sv/DIV).toFixed(2),
     netCr: +((bv - sv)/DIV).toFixed(2), series: thin(series), flow: thin(flow), bars: [...bars].map(b => b || [0,0])};
 }
+async function indexSnap(ix) {
+  const c = await chart(IN_IDX[ix].key), p = c.candles.length ? c.candles[c.candles.length-1][4] : c.prev;
+  return {price: p, chgPct: +((p/c.prev - 1)*100).toFixed(2), past: c.past, ix};
+}
+let IXBUSY = false;
+async function fetchIndex() {                         // the user switched Sensex <-> Nifty 50: get just that index (1-2 calls)
+  if (IXBUSY) return; IXBUSY = true; const ix = IX, gen = GEN;
+  try { const index = await indexSnap(ix); if (gen === GEN && MKT === 'in' && DATA && IX === ix) { DATA.index = index; render(); } }
+  catch (e) {} finally { IXBUSY = false; }
+  if (MKT === 'in' && DATA && (DATA.index?.ix || 'S') !== IX) fetchIndex();
+}
 async function snapshot(onProgress) {
   const errors = []; let session = null, done = 0, netFail = 0;
   const pool = async (items, n, fn) => { const out = []; let i = 0;
@@ -594,8 +613,8 @@ async function snapshot(onProgress) {
     }
   })).filter(Boolean);
   let index = null;
-  try { const c = await chart('BSE_INDEX|SENSEX'); const p = c.candles.length ? c.candles[c.candles.length-1][4] : c.prev;
-        index = {price: p, chgPct: +((p/c.prev - 1)*100).toFixed(2), past: c.past}; } catch (e) { errors.push('SENSEX: ' + e.message); }
+  const ix = IX;
+  try { index = await indexSnap(ix); } catch (e) { errors.push(IN_IDX[ix].short + ': ' + e.message); }
   const live = session === istDate();
   return {updated: Math.floor(Date.now()/1000), mode: live ? 'live' : 'closed', session, source: 'upstox', index, stocks, errors, netFail, market: 'in'};
 }
@@ -730,7 +749,7 @@ function showProblems() {
   if (FAIL?.kind === 'offline' && d) html = banner('warn', 'You’re offline', `Showing data from ${ist(d.updated)}, ${dayLbl(istDate(new Date(d.updated*1000)))}. It will update when you’re back online.`, true);
   else if (FAIL && d) html = banner('err', MKT === 'us' ? 'Couldn’t reach the US data relay' : 'Couldn’t reach Upstox', `Showing data from ${ist(d.updated)}. ${esc(FAIL.msg)}`, true);
   else if (d && !d.fromSave && d.errors?.length) {
-    const miss = d.errors.filter(e => !e.startsWith('SENSEX') && !e.startsWith('^')).length;
+    const miss = d.errors.filter(e => !Object.values(IN_IDX).some(x => e.startsWith(x.short + ':')) && !e.startsWith('^')).length;
     html = banner('', miss ? `${miss} of ${UNIVERSE.length} stocks didn’t load` : `${IDX().short} didn’t load`, esc(d.errors.slice(0, 4).join(' · ')) + (d.errors.length > 4 ? ' …' : ''), true);
   }
   b.innerHTML = html;
@@ -771,6 +790,8 @@ function skeletonLists() {
 function render() {
   const d = DATA;
   $('idxName').textContent = IDX().name;
+  if (MKT === 'in' && d.index && (d.index.ix || 'S') !== IX) { d.index = null; fetchIndex(); }   // saved data for the other index
+  if (!d.index) { $('idxP').textContent = '—'; $('idxC').textContent = ''; }
   if (d.index) {
     $('idxP').textContent = fmt(d.index.price);
     const c = $('idxC'); c.textContent = `${tri(d.index.chgPct)} ${sgn(d.index.chgPct)}%`; c.className = 'idx-chg ' + (d.index.chgPct >= 0 ? 'up' : 'dn');
@@ -1422,6 +1443,8 @@ addEventListener('hashchange', () => { const r = readHash(); if ((r.mkt || 'in')
 // ---------- market switch: India / USA (and which US group) ----------
 function syncMarketUI() {
   document.querySelectorAll('#segMkt button').forEach(b => { const on = b.dataset.m === MKT; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
+  document.querySelectorAll('#segIdx button').forEach(b => { const on = b.dataset.i === IX; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
+  $('segIdx').hidden = MKT !== 'in';
   document.querySelectorAll('#segGroup button').forEach(b => { const on = b.dataset.g === GROUP; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
   requestAnimationFrame(() => { const g = $('segGroup'), on = g.querySelector('[aria-checked=true]');
     if (on && !g.hidden) g.scrollLeft = Math.max(0, on.offsetLeft + on.offsetWidth - g.clientWidth + 8) > g.scrollLeft || on.offsetLeft < g.scrollLeft ? Math.max(0, on.offsetLeft + on.offsetWidth / 2 - g.clientWidth / 2) : g.scrollLeft; });
@@ -1454,8 +1477,14 @@ async function setMarket(m, fromHash, group) {
 }
 $('segMkt').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) setMarket(b.dataset.m); });
 $('gWatch').onclick = () => setMarket('us', false, 'W');
+function setIndex(i) {
+  if (i === IX || !IN_IDX[i]) return;
+  IX = i; try { localStorage.setItem('fno-in-index', IX); } catch (e) {}
+  syncMarketUI(); if (DATA) { PCACHE = {}; render(); }
+}
+$('segIdx').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) setIndex(b.dataset.i); });
 $('segGroup').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) setMarket('us', false, b.dataset.g); });
-[['segMkt', 'm', () => MKT, v => setMarket(v)], ['segGroup', 'g', () => GROUP, v => setMarket('us', false, v)]].forEach(([id, k, cur, set]) =>
+[['segMkt', 'm', () => MKT, v => setMarket(v)], ['segIdx', 'i', () => IX, v => setIndex(v)], ['segGroup', 'g', () => GROUP, v => setMarket('us', false, v)]].forEach(([id, k, cur, set]) =>
   $(id).addEventListener('keydown', e => {
     const bs = [...$(id).querySelectorAll('button')], i = bs.findIndex(b => b.dataset[k] === cur()), d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
     if (d) { e.preventDefault(); const nb = bs[(i + d + bs.length) % bs.length]; set(nb.dataset[k]); nb.focus(); }
@@ -1470,11 +1499,11 @@ let CH = {sym: null, mode: 'live', tf: 1, raw: null, prev: null, hover: -1, time
 try { CH.mode = localStorage.getItem('fno-chart-mode') === 'tv' ? 'tv' : 'live'; CH.tf = +localStorage.getItem('fno-chart-tf') || 1; } catch (e) {}
 function tvLabel() { const t = $('tvOpenTxt'); if (t) t.textContent = pinned ? `${pinned} chart` : 'Chart'; }
 function openTV(sym, from) {
-  CH.sym = sym || pinned || (MKT === 'us' ? GROUPS[GROUP][1] : '^SENSEX'); CH.raw = null; CH.hover = -1; CH.err = '';
+  CH.sym = sym || pinned || (MKT === 'us' ? GROUPS[GROUP][1] : INX().sym); CH.raw = null; CH.hover = -1; CH.err = '';
   const idx = CH.sym.startsWith('^');
-  $('tvH').textContent = idx ? (MKT === 'us' ? GROUPS[GROUP][0] : 'Sensex') : CH.sym;
+  $('tvH').textContent = idx ? (MKT === 'us' ? GROUPS[GROUP][0] : Object.values(IN_IDX).find(x => x.sym === CH.sym).short) : CH.sym;
   $('tvExt').href = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(MKT === 'us' ? TV_IDX[CH.sym] || CH.sym.replace('-', '.')
-    : idx ? 'BSE:SENSEX' : 'NSE:' + CH.sym.replace(/[&-]/g, '_'));
+    : idx ? Object.values(IN_IDX).find(x => x.sym === CH.sym).tv : 'NSE:' + CH.sym.replace(/[&-]/g, '_'));
   $('segChart').hidden = MKT !== 'us';                 // the free TradingView widget has no NSE data, so India shows Live only
   openSheet('sheetTV', from); chartMode(MKT === 'us' ? CH.mode : 'live', MKT !== 'us');
 }
@@ -1518,7 +1547,7 @@ async function liveFetch1() {
   const sym = CH.sym; if (!CH.raw) $('lcState').textContent = 'Loading…';
   try {
     if (MKT === 'in') {                                 // India: one Upstox intraday call (daily data is already cached for the day)
-      const row = UNIVERSE.find(r => r[0] === sym), c = await chart(sym === '^SENSEX' ? 'BSE_INDEX|SENSEX' : 'NSE_EQ|' + row[1]);
+      const row = UNIVERSE.find(r => r[0] === sym), c = await chart(sym.startsWith('^') ? Object.values(IN_IDX).find(x => x.sym === sym).key : 'NSE_EQ|' + row[1]);
       if (sym !== CH.sym) return;
       CH.raw = c.candles.map(r => [Math.round(Date.parse(r[0]) / 1000), r[1], r[2], r[3], r[4], r[5] || 0]); CH.prev = c.prev; CH.err = '';
     } else {

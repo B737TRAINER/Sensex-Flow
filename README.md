@@ -10,7 +10,8 @@ Open: https://b737trainer.github.io/Sensex-Flow/
 
 ## Tabs
 - **Today**: live 1-minute candles, top 30 bought and top 30 sold.
-- **1 Month / 6 Months / 1 Year**: the same estimate from daily candles over the last 21 / 126 / 248 sessions before today, compared with the Sensex, plus a "today vs period" label for every stock (bought both, sold both, bought today after selling, sold today after buying).
+- **1 Month / 6 Months / 1 Year**: the same estimate from daily candles over the last 21 / 126 / 248 sessions before today, compared with the Sensex or Nifty 50, plus a "today vs period" label for every stock (bought both, sold both, bought today after selling, sold today after buying).
+- **Sensex / Nifty 50 (India):** pick which index sits beside the 218 F&O stocks: the price at the top, the "beat the index" count, the 1M/6M/1Y comparison and the Chart button all follow it. The stock lists are the same either way. Switching costs one or two extra Upstox calls, not a full reload.
 
 ## Install as an app
 - iPhone (Safari): open the link → Share → Add to Home Screen.
