@@ -552,6 +552,14 @@ const API = 'https://api.upstox.com/v3/historical-candle';
 const istDate = (d = new Date()) => d.toLocaleDateString('en-CA', {timeZone: MK().tz});   // YYYY-MM-DD in the market's time zone
 const daysAgo = n => istDate(new Date(Date.now() - n*864e5));
 const DAILY = {};                                     // key -> daily candles (newest first), fetched once per day
+// India's daily candles are also kept on the device for the day, so reopening the app doesn't download them again
+let DAILY_NEW = false, DAILY_IDB = null;
+const dailyRestore = () => DAILY_IDB ??= idb('readonly', st => st.get('daily-in')).then(v => {
+  if (v && v.day === istDate()) for (const k in v.c) if (!DAILY[k]) DAILY[k] = {day: v.day, c: v.c[k]}; }).catch(() => {});
+function dailySave() {
+  const day = istDate(), c = {}; for (const k in DAILY) if (k.includes('|') && DAILY[k].day === day) c[k] = DAILY[k].c;
+  DAILY_NEW = false; saveLast({day, c}, 'daily-in');
+}
 async function getJ(url) {
   const r = await fetch(url, {headers:{Accept:'application/json'}});
   if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -559,7 +567,7 @@ async function getJ(url) {
 }
 async function chart(key) {
   const k = encodeURIComponent(key), today = istDate();
-  if (!DAILY[key] || DAILY[key].day !== today) DAILY[key] = {day: today, c: await getJ(`${API}/${k}/days/1/${today}/${daysAgo(380)}`)};
+  if (!DAILY[key] || DAILY[key].day !== today) { DAILY[key] = {day: today, c: await getJ(`${API}/${k}/days/1/${today}/${daysAgo(380)}`)}; DAILY_NEW = true; }
   const daily = DAILY[key].c;
   let candles = await getJ(`${API}/intraday/${k}/minutes/1`), session = today;
   if (!candles.length) {                              // market closed: show the last full session
@@ -600,13 +608,15 @@ async function fetchIndex() {                         // the user switched Sense
 }
 async function snapshot(onProgress) {
   const errors = []; let session = null, done = 0, netFail = 0;
+  await dailyRestore();
   const pool = async (items, n, fn) => { const out = []; let i = 0;
     await Promise.all(Array.from({length: n}, async () => { while (i < items.length) { const j = i++; out[j] = await fn(items[j]); } })); return out; };
   const stocks = (await pool(UNIVERSE, 6, async row => {
     for (let attempt = 0; attempt < 3; attempt++) {
       try { const c = await chart('NSE_EQ|' + row[1]); session = c.session; onProgress(++done); const a = analyse(row, c); a.past = c.past; return a; }
       catch (e) {
-        if (/429/.test(e.message) && attempt < 2) { await new Promise(r => setTimeout(r, 3000 * (attempt + 1))); continue; }   // rate-limited: wait, retry
+        // rate-limited: wait, retry. Safari reports Upstox's "too many requests" answer as "Load failed" (TypeError)
+        if ((/429/.test(e.message) || e instanceof TypeError) && attempt < 2) { await new Promise(r => setTimeout(r, 3000 * (attempt + 1))); continue; }
         if (e instanceof TypeError) netFail++;
         errors.push(row[0] + ': ' + e.message); onProgress(++done); return null;
       }
@@ -615,6 +625,7 @@ async function snapshot(onProgress) {
   let index = null;
   const ix = IX;
   try { index = await indexSnap(ix); } catch (e) { errors.push(IN_IDX[ix].short + ': ' + e.message); }
+  if (DAILY_NEW) dailySave();
   const live = session === istDate();
   return {updated: Math.floor(Date.now()/1000), mode: live ? 'live' : 'closed', session, source: 'upstox', index, stocks, errors, netFail, market: 'in'};
 }
@@ -692,8 +703,19 @@ function progress(done) {
   p.style.width = (done / N * 100) + '%'; p.setAttribute('aria-valuenow', done);
   if (!DATA) chartState('loading'); updateStatus();
 }
-async function load() {
+// India with the market closed: if the saved data is already the final data of the last session, don't download it again
+function savedIsFinal(d) {
+  if (MKT !== 'in' || !d?.fromSave || d.mode !== 'closed' || d.source !== 'upstox' || marketOpen()) return false;
+  const IST = 330*60e3, from = d.updated*1000, now = Date.now();
+  for (let t = from - 864e5; t <= now + 864e5; t += 864e5) {        // any weekday 9:15–15:31 IST since it was saved?
+    const x = new Date(t + IST), wd = x.getUTCDay(), day0 = Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate()) - IST;
+    if (wd !== 0 && wd !== 6 && day0 + 555*60e3 < now && day0 + 931*60e3 > from) return false;
+  }
+  return true;
+}
+async function load(force) {
   if (loading) return;
+  if (force !== true && savedIsFinal(DATA)) { nextAt = Date.now() + refreshSecs()*1000; updateStatus(); return; }
   if (!navigator.onLine) { FAIL = {kind: 'offline'}; showProblems(); updateStatus(); nextAt = Date.now() + refreshSecs()*1000; return; }
   const gen = GEN, key = saveKey();
   loading = true; FAIL = null; PROG = 0; $('progress').classList.add('on'); $('refresh').classList.add('spin'); $('refresh').setAttribute('aria-busy', 'true');
@@ -753,7 +775,7 @@ function showProblems() {
     html = banner('', miss ? `${miss} of ${UNIVERSE.length} stocks didn’t load` : `${IDX().short} didn’t load`, esc(d.errors.slice(0, 4).join(' · ')) + (d.errors.length > 4 ? ' …' : ''), true);
   }
   b.innerHTML = html;
-  b.querySelector('[data-retry]')?.addEventListener('click', () => load());
+  b.querySelector('[data-retry]')?.addEventListener('click', () => load(true));
 }
 const banner = (cls, title, body, retry) => `<div class="banner ${cls}" role="status">
   <svg width="24" height="24" aria-hidden="true" class="${cls}"><use href="#${cls === 'warn' ? 'i-wifi' : 'i-warn'}"/></svg>
@@ -776,7 +798,7 @@ function chartState(kind) {
       <h3>${off ? 'You’re offline' : MKT === 'us' ? 'Couldn’t reach the US data relay' : 'Couldn’t reach Upstox'}</h3>
       <p>${off ? 'Connect to the internet to load the market data.' : 'The candle data didn’t load. Check your connection and try again.' + (FAIL?.msg ? ` (${esc(FAIL.msg)})` : '')}</p>
       <button class="btn" data-retry>Retry</button>`;
-    el.querySelector('[data-retry]').onclick = () => load();
+    el.querySelector('[data-retry]').onclick = () => load(true);
   }
   el.dataset.kind = kind; el.dataset.what = MKT + GROUP;   // switching market or group rewrites the text
   if (!DATA) skeletonLists();
@@ -1668,13 +1690,13 @@ $('optSplit').onclick = e => { const o = e.target.closest('.opt'); if (!o) retur
   toast(METRIC === 'netCr' ? 'Chart split by buying vs selling' : 'Chart split by price up vs down'); };
 $('optTheme').onclick = e => { const o = e.target.closest('.opt'); if (!o) return; THEME = o.dataset.v;
   try { localStorage.setItem('fno-theme', THEME); } catch (err) {} applyTheme(); };
-$('refresh').onclick = () => load();
-$('refresh2').onclick = () => { closeSheet(); load(); };
+$('refresh').onclick = () => load(true);
+$('refresh2').onclick = () => { closeSheet(); load(true); };
 $('relayBtn').onclick = () => {
   const v = prompt('Address of your US data relay (Cloudflare Worker). Leave empty to use the built-in one.', relayURL());
   if (v == null) return;
   try { if (v.trim() && v.trim() !== US_RELAY) localStorage.setItem('fno-us-relay', v.trim()); else localStorage.removeItem('fno-us-relay'); } catch (e) {}
-  syncMarketUI(); closeSheet(); DAILY_RESET(); load();
+  syncMarketUI(); closeSheet(); DAILY_RESET(); load(true);
 };
 function setWatch(list) {
   WATCH = list; try { localStorage.setItem('fno-watch', JSON.stringify(WATCH)); } catch (e) {}
@@ -1721,7 +1743,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (openId) { closeSheet(); return; } if (pinned) { pinned = null; draw(); markSel(); if (layoutKind() === 'tablet') sideDetail(); } return; }
   if (typing || e.metaKey || e.ctrlKey || e.altKey || openId) return;
   if (/^[1-4]$/.test(e.key)) setView(VIEWS[+e.key - 1][0]);
-  else if (e.key.toLowerCase() === 'r') load();
+  else if (e.key.toLowerCase() === 'r') load(true);
 });
 
 // ---------- responsive: one search field, placed where it fits ----------
