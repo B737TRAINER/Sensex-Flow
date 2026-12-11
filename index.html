@@ -611,23 +611,44 @@ async function snapshot(onProgress) {
   await dailyRestore();
   const pool = async (items, n, fn) => { const out = []; let i = 0;
     await Promise.all(Array.from({length: n}, async () => { while (i < items.length) { const j = i++; out[j] = await fn(items[j]); } })); return out; };
-  const stocks = (await pool(UNIVERSE, 6, async row => {
+  // pass 1: all stocks, 6 at a time. Anything refused (Upstox "too many requests"; Safari shows it as "Load failed")
+  // goes to pass 2: after a short pause, 4 at a time with up to 3 tries.
+  const one = async row => { const c = await chart('NSE_EQ|' + row[1]); session = c.session; const a = analyse(row, c); a.past = c.past; return a; };
+  const again = [];
+  const first = await pool(UNIVERSE, 6, async row => {
+    try { const a = await one(row); onProgress(++done); return a; }
+    catch (e) { if (/429/.test(e.message) || e instanceof TypeError) { again.push(row); return null; } errors.push(row[0] + ': ' + e.message); onProgress(++done); return null; }
+  });
+  if (again.length) await new Promise(r => setTimeout(r, 3000));
+  // pass 2 gives up after 20 s (45 s when there are no earlier numbers to fall back on); those stocks keep their last numbers
+  const until = Date.now() + (DATA?.source === 'upstox' && DATA.session === istDate() ? 20000 : 45000);
+  const second = await pool(again, 4, async row => {
     for (let attempt = 0; attempt < 3; attempt++) {
-      try { const c = await chart('NSE_EQ|' + row[1]); session = c.session; onProgress(++done); const a = analyse(row, c); a.past = c.past; return a; }
+      if (Date.now() > until) { errors.push(row[0] + ': Load failed'); netFail++; onProgress(++done); return null; }
+      try { const a = await one(row); onProgress(++done); return a; }
       catch (e) {
-        // rate-limited: wait, retry. Safari reports Upstox's "too many requests" answer as "Load failed" (TypeError)
-        if ((/429/.test(e.message) || e instanceof TypeError) && attempt < 2) { await new Promise(r => setTimeout(r, 3000 * (attempt + 1))); continue; }
+        if ((/429/.test(e.message) || e instanceof TypeError) && attempt < 2) { await new Promise(r => setTimeout(r, 2000 * (attempt + 1))); continue; }
         if (e instanceof TypeError) netFail++;
         errors.push(row[0] + ': ' + e.message); onProgress(++done); return null;
       }
     }
-  })).filter(Boolean);
+  });
+  const stocks = [...first, ...second].filter(Boolean);
+  // a stock that still failed keeps its numbers from the previous update of the same session (marked as kept)
+  let kept = 0;
+  if (DATA?.source === 'upstox' && DATA.session === session && errors.length) {
+    for (let k = errors.length - 1; k >= 0; k--) {
+      const sym = errors[k].split(':')[0], old = DATA.stocks.find(x => x.sym === sym);
+      if (old && !stocks.some(x => x.sym === sym)) { stocks.push({...old, kept: true}); errors.splice(k, 1); kept++; }
+    }
+  }
+  stocks.sort((a, b) => UNIVERSE.findIndex(r => r[0] === a.sym) - UNIVERSE.findIndex(r => r[0] === b.sym));
   let index = null;
   const ix = IX;
   try { index = await indexSnap(ix); } catch (e) { errors.push(IN_IDX[ix].short + ': ' + e.message); }
   if (DAILY_NEW) dailySave();
   const live = session === istDate();
-  return {updated: Math.floor(Date.now()/1000), mode: live ? 'live' : 'closed', session, source: 'upstox', index, stocks, errors, netFail, market: 'in'};
+  return {updated: Math.floor(Date.now()/1000), mode: live ? 'live' : 'closed', session, source: 'upstox', index, stocks, errors, netFail, kept, market: 'in'};
 }
 
 // ---------- US: candles through the relay, 45 symbols per request ----------
@@ -759,7 +780,7 @@ function updateStatus() {
   else if (!d) txt = 'Loading…';
   else if (d.fromSave) { cls = 'warn'; txt = `Saved data from ${ist(d.updated)}, ${dayLbl(istDate(new Date(d.updated*1000)))}`; }
   else if (d.mode === 'live') { cls = 'live'; const left = Math.max(0, Math.round((nextAt - Date.now())/1000));
-    txt = `Live · updated ${ist(d.updated, {second:'2-digit'})}${MK().tzs}` + (left ? ` · next in ${left}s` : ''); }
+    txt = `Live · updated ${ist(d.updated, {second:'2-digit'})}${MK().tzs}` + (d.kept ? ` · ${d.kept} from the update before` : '') + (left ? ` · next in ${left}s` : ''); }
   else txt = `${MKT === 'us' ? 'US market' : 'Market'} closed · last session ${dayLbl(d.session)}`;
   dot.className = 'dot ' + cls; if (t.textContent !== txt) t.textContent = txt;
 }
