@@ -749,7 +749,7 @@ function chartState(kind) {
     const html = `<svg aria-hidden="true"><use href="#i-chart"/></svg><h3>Loading ${PROG} of ${N}</h3>
       <div class="pbar" aria-hidden="true"><i style="width:${PROG / N * 100}%"></i></div>
       <p>Reading today’s 1-minute candles for every ${MKT === 'us' ? esc(GROUPS[GROUP][0]) + ' stock' : 'F&amp;O stock'}. This takes about 20 seconds the first time; after that the app opens with your last data straight away.</p>`;
-    if (el.dataset.kind === 'loading') { el.querySelector('h3').textContent = `Loading ${PROG} of ${N}`; el.querySelector('.pbar i').style.width = PROG / N * 100 + '%'; }
+    if (el.dataset.kind === 'loading' && el.dataset.what === MKT + GROUP) { el.querySelector('h3').textContent = `Loading ${PROG} of ${N}`; el.querySelector('.pbar i').style.width = PROG / N * 100 + '%'; }
     else el.innerHTML = html;
   } else {
     const off = FAIL?.kind === 'offline';
@@ -759,7 +759,7 @@ function chartState(kind) {
       <button class="btn" data-retry>Retry</button>`;
     el.querySelector('[data-retry]').onclick = () => load();
   }
-  el.dataset.kind = kind;
+  el.dataset.kind = kind; el.dataset.what = MKT + GROUP;   // switching market or group rewrites the text
   if (!DATA) skeletonLists();
 }
 function skeletonLists() {
