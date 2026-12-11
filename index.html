@@ -66,6 +66,8 @@ button { cursor:pointer; -webkit-tap-highlight-color:transparent; }
   border-bottom:.5px solid var(--sep); padding:calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 16px) 6px calc(env(safe-area-inset-left) + 16px);
   display:flex; align-items:center; gap:8px; min-height:52px; }
 .nav .idx { display:flex; flex-direction:column; min-width:0; flex:1; }
+/* iPhone/iPad: the system blurs page content just under the status bar, so keep the index row clear of it */
+@media (hover:none) and (pointer:coarse) { .nav { padding-top:calc(env(safe-area-inset-top) + 22px); } }
 .nav .idx-row { display:flex; align-items:baseline; gap:8px; white-space:nowrap; }
 .nav .idx-name { font-size:.765rem; font-weight:600; color:var(--text2); letter-spacing:.04em; }
 .nav .idx-val { font-weight:600; }
