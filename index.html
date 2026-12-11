@@ -259,6 +259,26 @@ tbody tr.sel td { background:var(--flash); }
 .opt[aria-checked=true] .check { visibility:visible; }
 .tvopen { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:0 14px; border-radius:9px; border:0; background:var(--fill2); color:var(--accent); font:inherit; font-size:.824rem; font-weight:600; cursor:pointer; }
 .tvopen:active { opacity:.6; }
+.sigsheet { height:92vh; max-height:92vh; }
+@media (min-width:760px) { .sheet.sigsheet { width:min(760px, 94vw); height:88vh; max-height:88vh; } }
+.sig-note { background:var(--warn-bg); color:var(--text); border-radius:12px; padding:10px 12px; font-size:.82rem; line-height:1.4; margin:4px 0 12px; }
+.sig-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:10px; }
+.sig-stat { background:var(--card); border-radius:12px; padding:10px; min-width:0; }
+.sig-stat small { display:block; color:var(--text2); font-size:.72rem; line-height:1.25; }
+.sig-stat b { display:block; font-size:1.25rem; font-variant-numeric:tabular-nums; margin-top:2px; }
+.sig-card { background:var(--card); border-radius:14px; padding:12px; margin-bottom:12px; }
+.sig-card h3 { margin:0 0 4px; font-size:.95rem; } .sig-card p { margin:0 0 8px; color:var(--text2); font-size:.8rem; line-height:1.4; }
+.sig-card canvas { width:100%; height:150px; display:block; }
+.sig-tbl { width:100%; border-collapse:collapse; font-size:.85rem; }
+.sig-tbl th { text-align:right; color:var(--text2); font-weight:500; font-size:.72rem; padding:4px 4px 6px; }
+.sig-tbl td { text-align:right; padding:7px 4px; border-top:.5px solid var(--sep); font-variant-numeric:tabular-nums; }
+.sig-tbl th:first-child, .sig-tbl td:first-child { text-align:left; }
+.sig-tbl td:first-child button { all:unset; cursor:pointer; color:var(--accent); font-weight:600; }
+.sig-tbl small { color:var(--text2); font-size:.7rem; display:block; font-weight:400; }
+.sig-up { color:var(--up); } .sig-dn { color:var(--dn); }
+.sig-seg { margin:0 0 10px; }
+.sig-foot { color:var(--text2); font-size:.75rem; line-height:1.45; margin:4px 2px 12px; }
+details.sig-card summary { cursor:pointer; font-weight:600; font-size:.95rem; }
 .tvbtn { display:flex; align-items:center; justify-content:center; gap:6px; width:100%; min-height:44px; margin-top:14px; border-radius:12px; border:0; background:var(--fill2); color:var(--accent); font:inherit; font-weight:600; cursor:pointer; }
 .tvsheet { height:92vh; max-height:92vh; }
 .tvbox { flex:1; min-height:0; margin:4px 8px 0; border-radius:12px; overflow:hidden; background:var(--card); }
@@ -348,6 +368,7 @@ footer b { color:var(--text); font-weight:600; }
       <div class="mbreak" aria-hidden="true"></div>
       <button class="wbtn" id="gWatch" aria-pressed="false" hidden>★ Watchlist</button>
       <button class="tvopen" id="tvOpen" aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v3M7 17v3M17 4v5M17 15v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="4.5" y="7" width="5" height="10" rx="1" fill="currentColor"/><rect x="14.5" y="9" width="5" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="2"/></svg><span id="tvOpenTxt">Chart</span></button>
+      <button class="tvopen" id="sigOpen" aria-haspopup="dialog" hidden><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-6 4 3 7-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="20" cy="6" r="2" fill="currentColor"/></svg><span>Signals</span></button>
     </div>
     <div class="toolbar" id="toolbar">
       <div class="seg" role="radiogroup" aria-label="Time range" id="segTop"></div>
@@ -466,6 +487,11 @@ footer b { color:var(--text); font-weight:600; }
   </div>
   <div class="tvbox" id="tvBox" hidden></div>
   <p class="tvnote" id="chNote"></p>
+</section>
+
+<section class="sheet sigsheet" id="sheetSig" role="dialog" aria-modal="true" aria-labelledby="sigH" hidden>
+  <div class="sheet-head"><h2 class="t-title" id="sigH" tabindex="-1">Signals · paper trading</h2><button class="done" data-close>Done</button></div>
+  <div class="sheet-body" id="sigBody"></div>
 </section>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1493,7 +1519,7 @@ addEventListener('hashchange', () => { const r = readHash(); if ((r.mkt || 'in')
 function syncMarketUI() {
   document.querySelectorAll('#segMkt button').forEach(b => { const on = b.dataset.m === MKT; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
   document.querySelectorAll('#segIdx button').forEach(b => { const on = b.dataset.i === IX; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
-  $('segIdx').hidden = MKT !== 'in';
+  $('segIdx').hidden = MKT !== 'in'; $('sigOpen').hidden = MKT !== 'in';
   document.querySelectorAll('#segGroup button').forEach(b => { const on = b.dataset.g === GROUP; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
   requestAnimationFrame(() => { const g = $('segGroup'), on = g.querySelector('[aria-checked=true]');
     if (on && !g.hidden) g.scrollLeft = Math.max(0, on.offsetLeft + on.offsetWidth - g.clientWidth + 8) > g.scrollLeft || on.offsetLeft < g.scrollLeft ? Math.max(0, on.offsetLeft + on.offsetWidth / 2 - g.clientWidth / 2) : g.scrollLeft; });
@@ -1592,7 +1618,7 @@ async function liveFetch1() {
   const sym = CH.sym; if (!CH.raw) $('lcState').textContent = 'Loading…';
   try {
     if (MKT === 'in') {                                 // India: one Upstox intraday call (daily data is already cached for the day)
-      const row = UNIVERSE.find(r => r[0] === sym), c = await chart(sym.startsWith('^') ? Object.values(IN_IDX).find(x => x.sym === sym).key : 'NSE_EQ|' + row[1]);
+      const row = (MKT === 'in' ? IN_UNIVERSE : UNIVERSE).find(r => r[0] === sym), c = await chart(sym.startsWith('^') ? Object.values(IN_IDX).find(x => x.sym === sym).key : 'NSE_EQ|' + row[1]);
       if (sym !== CH.sym) return;
       CH.raw = c.candles.map(r => [Math.round(Date.parse(r[0]) / 1000), r[1], r[2], r[3], r[4], r[5] || 0]); CH.prev = c.prev; CH.err = '';
     } else {
@@ -1757,6 +1783,88 @@ $('csv').onclick = async () => {
 
 let toastT;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2200); }
+
+// ---------- Signals: paper trading of a monthly rule (India). The picks and the paper portfolios are worked out
+// after each close by tools/signals.py (a GitHub Action) from 1-minute candles, and published as signals.json.
+// Nothing is bought or sold, and nothing about the user is stored or sent.
+const SIG_URLS = ['https://raw.githubusercontent.com/B737TRAINER/Sensex-Flow/main/signals.json', 'signals.json'];
+const SIG_NAMES = {M1: 'M1 · most bought over a month', P1: 'P1 · biggest 1-month gainers'};
+let SIG = null, SIGRULE = 'M1';
+try { if (localStorage.getItem('fno-sig-rule') === 'P1') SIGRULE = 'P1'; } catch (e) {}
+async function sigLoad() {
+  for (const u of SIG_URLS) {
+    try { const r = await fetch(u + '?t=' + Math.floor(Date.now() / 300000), {cache: 'no-store'}); if (r.ok) { const j = await r.json(); if (j.portfolios) return j; } } catch (e) {}
+  }
+  throw new Error('not available');
+}
+const sigR = v => Math.round(v * 1000) / 1000;          // to 0.1%, so a tiny change shows as 0.0% in neither colour
+const sigPct = v => (sigR(v) > 0 ? '+' : sigR(v) < 0 ? '−' : '') + Math.abs(sigR(v) * 100).toFixed(1) + '%';
+const sigCls = v => sigR(v) > 0 ? 'sig-up' : sigR(v) < 0 ? 'sig-dn' : '';
+const sigDay = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-IN', {day: 'numeric', month: 'short', timeZone: 'UTC'});
+function sigLivePrice(sym) {                     // today's price from the main screen when it's showing today's Indian data
+  const t = MKT === 'in' && DATA && !DATA.fromSave && DATA.session > SIG.session ? DATA.stocks.find(x => x.sym === sym) : null;
+  return t ? t.price : null;
+}
+function sigRender() {
+  const b = $('sigBody'), j = SIG;
+  if (!j) { b.innerHTML = '<p class="sig-foot">Loading…</p>'; return; }
+  const h = j.history, last = h[h.length - 1], p = j.portfolios[SIGRULE], o = p.open;
+  let liveG = 0, liveN = 0;
+  const rows = Object.keys(o.entry).map(sym => {
+    const live = sigLivePrice(sym), now = live ?? o.last[sym], ch = now / o.entry[sym] - 1; liveG += now / o.entry[sym]; liveN++;
+    return {sym, entry: o.entry[sym], now, ch, live: live != null};
+  }).sort((a, c) => c.ch - a.ch);
+  const anyLive = rows.some(r => r.live);
+  const batch = liveN ? liveG / liveN - 1 : 0;
+  const stat = (lbl, v) => `<div class="sig-stat"><small>${lbl}</small><b class="${sigCls(v)}">${sigPct(v)}</b></div>`;
+  b.innerHTML = `
+    <div class="sig-note">Paper trading only: nothing is bought or sold. Not investment advice. In a 3-year test, M1 beat the Nifty 50 by about 5% a year after costs, but not reliably, and P1 looked better partly because of how the test was built. This is here to see how they really do from now on.</div>
+    <div class="sig-stats">${stat('M1 since ' + sigDay(j.started), last.M1 - 1)}${stat('P1 since ' + sigDay(j.started), last.P1 - 1)}${stat('Nifty 50 since ' + sigDay(j.started), last.NIFTY - 1)}</div>
+    <div class="sig-card"><h3>₹1 on ${sigDay(j.started)}, after costs</h3>
+      ${h.length < 2 ? `<p>Tracking started on ${sigDay(j.started)}. The chart fills in after each trading day.</p>` : '<p>Value at each close. Dashed: Nifty 50.</p><canvas id="sigCv" role="img" aria-label="Value of 1 rupee for M1, P1 and the Nifty 50 since tracking started"></canvas>'}
+    </div>
+    <div class="seg sig-seg" role="radiogroup" aria-label="Rule" id="segSig"><button role="radio" data-r="M1" aria-checked="${SIGRULE === 'M1'}">M1 most bought</button><button role="radio" data-r="P1" aria-checked="${SIGRULE === 'P1'}">P1 gainers</button></div>
+    <div class="sig-card"><h3>${SIG_NAMES[SIGRULE]}: holding now</h3>
+      <p>10 equal amounts bought at the close on ${sigDay(o.start)}. Sold after 21 trading days (held ${o.held} so far, ${Math.max(0, j.rules.hold - o.held)} to go), then the new top 10 are bought. ${anyLive ? 'Prices are live from the main screen.' : 'Prices are the close on ' + sigDay(j.session) + '.'}
+        This batch: <b class="${sigCls(batch)}">${sigPct(batch)}</b>.</p>
+      <table class="sig-tbl"><thead><tr><th>Stock</th><th>Bought</th><th>Now</th><th>Change</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td><button data-sig="${esc(r.sym)}">${esc(r.sym)}</button></td><td>${fmt(r.entry)}</td><td>${fmt(r.now)}</td><td class="${sigCls(r.ch)}">${sigPct(r.ch)}</td></tr>`).join('')}
+      </tbody></table></div>
+    <details class="sig-card"><summary>Today's top 10 for ${SIGRULE} (${sigDay(j.session)} close)</summary>
+      <p style="margin-top:8px">${SIGRULE === 'M1' ? 'Net buying over the last 21 trading days as a share of turnover (the app’s own buy/sell estimate).' : 'Price change over the last 21 trading days.'} These are bought only when the current batch is sold.</p>
+      <table class="sig-tbl"><thead><tr><th>Stock</th><th>${SIGRULE === 'M1' ? 'Net buying' : '1-month move'}</th><th>Price</th></tr></thead><tbody>
+      ${j.picks[SIGRULE].map(r => `<tr><td><button data-sig="${esc(r.sym)}">${esc(r.sym)}</button><small>${esc(r.sector)}</small></td><td>${SIGRULE === 'M1' ? r.flowPct.toFixed(1) + '% · ₹' + fmt(r.flowCr) + ' Cr' : sigPct(r.movePct / 100)}</td><td>${fmt(r.price)}</td></tr>`).join('')}
+      </tbody></table></details>
+    <details class="sig-card"${p.closed.length ? '' : ' hidden'}><summary>Finished months</summary>
+      <table class="sig-tbl" style="margin-top:8px"><thead><tr><th>Held</th><th>${SIGRULE}</th><th>Nifty 50</th></tr></thead><tbody>
+      ${p.closed.slice().reverse().map(c => `<tr><td>${sigDay(c.start)} – ${sigDay(c.end)}</td><td class="${sigCls(c.ret)}">${sigPct(c.ret)}</td><td class="${sigCls(c.nifty)}">${sigPct(c.nifty)}</td></tr>`).join('')}
+      </tbody></table></details>
+    <p class="sig-foot">Worked out after every trading day from Upstox 1-minute candles of all 218 F&amp;O stocks, with ${(j.rules.cost * 100).toFixed(2)}% taken off each round trip for STT, charges and slippage (income tax not included). Buys and sells use the closing price. Last update: ${sigDay(j.session)} close.${j.failed?.length ? ` ${j.failed.length} stocks didn’t load that day.` : ''}</p>`;
+  b.querySelectorAll('#segSig [data-r]').forEach(x => x.onclick = () => { SIGRULE = x.dataset.r; try { localStorage.setItem('fno-sig-rule', SIGRULE); } catch (e) {} sigRender(); });
+  b.querySelectorAll('[data-sig]').forEach(x => x.onclick = () => { closeSheet('sheetSig', true); openTV(x.dataset.sig, $('sigOpen')); });
+  sigChart();
+}
+function sigChart() {
+  const c = $('sigCv'); if (!c || !SIG) return;
+  const h = SIG.history, w = c.clientWidth, H = 150, dpr = devicePixelRatio || 1; c.width = w * dpr; c.height = H * dpr;
+  const g = c.getContext('2d'); g.scale(dpr, dpr);
+  const keys = ['M1', 'P1', 'NIFTY'], vals = h.flatMap(r => keys.map(k => r[k])), lo = Math.min(...vals, 1), hi = Math.max(...vals, 1), pad = (hi - lo) * .1 || .01;
+  const css = getComputedStyle(document.documentElement), col = {M1: css.getPropertyValue('--accent'), P1: css.getPropertyValue('--warn'), NIFTY: css.getPropertyValue('--text2')};
+  const x = i => 34 + i / (h.length - 1) * (w - 40), y = v => 8 + (1 - (v - lo + pad) / (hi - lo + 2 * pad)) * (H - 24);
+  g.font = font(10); g.fillStyle = css.getPropertyValue('--text2'); g.strokeStyle = css.getPropertyValue('--sep'); g.lineWidth = 1;
+  [lo, 1, hi].forEach(v => { g.beginPath(); g.moveTo(34, y(v)); g.lineTo(w, y(v)); g.stroke(); g.fillText(sigPct(v - 1), 0, y(v) + 3); });
+  g.fillText(sigDay(h[0].date), 34, H - 2); const e = sigDay(h[h.length - 1].date); g.fillText(e, w - g.measureText(e).width, H - 2);
+  keys.forEach(k => { g.beginPath(); g.setLineDash(k === 'NIFTY' ? [5, 4] : []); g.strokeStyle = col[k]; g.lineWidth = 2;
+    h.forEach((r, i) => i ? g.lineTo(x(i), y(r[k])) : g.moveTo(x(i), y(r[k]))); g.stroke(); });
+  g.setLineDash([]); let lx = 34; keys.forEach(k => { g.fillStyle = col[k]; const t = k === 'NIFTY' ? 'Nifty 50' : k; g.fillRect(lx, 0, 10, 3); g.fillText(t, lx + 13, 6); lx += g.measureText(t).width + 30; });
+}
+async function openSignals(from) {
+  openSheet('sheetSig', from); sigRender();
+  try { SIG = await sigLoad(); sigRender(); }
+  catch (e) { if (!SIG) $('sigBody').innerHTML = '<p class="sig-foot">The signals haven’t been published yet, or couldn’t be loaded. They are worked out after each trading day; try again later.</p>'; }
+}
+$('sigOpen').onclick = e => openSignals(e.currentTarget);
+addEventListener('resize', () => { if (openId === 'sheetSig') sigChart(); });
 
 // ---------- keyboard: ⌘K / Ctrl+K or / search · 1–4 ranges · R refresh · Esc ----------
 addEventListener('keydown', e => {
